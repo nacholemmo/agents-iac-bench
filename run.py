@@ -28,7 +28,7 @@ RESULTS = REPO / "results" / "results.csv"
 
 FIELDS = [
     "task", "level", "config", "mcp", "rep", "verify_ok", "apply_ok", "idempotent",
-    "checkov_findings", "destroy_ok", "turns", "duration_s", "input_tokens", "output_tokens",
+    "checkov_findings", "destroy_ok", "turns", "duration_s", "wall_s", "input_tokens", "output_tokens",
     "cache_creation_tokens", "cache_read_tokens", "cost_usd", "stop_reason", "model", "session_id",
     "started_at", "log_path",
 ]
@@ -89,7 +89,9 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
         "verify_ok": int(s.verify_ok), "apply_ok": int(s.apply_ok), "idempotent": int(s.idempotent),
         "checkov_findings": "" if s.checkov_findings is None else s.checkov_findings,
         "destroy_ok": int(s.destroy_ok), "turns": res.get("num_turns", ""),
-        "duration_s": round(res.duration_s, 1),
+        # Claude's own clock (excludes host suspend); wall_s includes everything.
+        "duration_s": round(res.get("duration_ms", res.duration_s * 1000) / 1000, 1),
+        "wall_s": round(res.duration_s, 1),
         "input_tokens": usage.get("input_tokens", ""),
         "output_tokens": usage.get("output_tokens", ""),
         "cache_creation_tokens": usage.get("cache_creation_input_tokens", ""),

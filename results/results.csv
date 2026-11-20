@@ -1,0 +1,3 @@
+task,level,config,mcp,rep,verify_ok,apply_ok,idempotent,checkov_findings,destroy_ok,turns,duration_s,wall_s,input_tokens,output_tokens,cache_creation_tokens,cache_read_tokens,cost_usd,stop_reason,model,session_id,started_at,log_path
+01-s3-versioned-bucket,easy,single,off,1,1,1,1,5,1,6,61.4,62.3,10,2079,11297,83654,0.1487268,success,claude-opus-5-5,d58da02e-33da-40d2-b30a-bd0536c77b0b,2026-11-20T17:34:08+00:00,runs/single/01-s3-versioned-bucket/1
+01-s3-versioned-bucket,easy,multi,off,1,1,1,1,4,1,6,354.2,5708.1,12,3276,27742,119323,0.9659661999999998,success,claude-opus-5-5,f59d7e40-a336-4819-89ec-f9d524d557a5,2026-11-20T17:35:50+00:00,runs/multi/01-s3-versioned-bucket/1

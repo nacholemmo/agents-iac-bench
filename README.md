@@ -90,7 +90,8 @@ For each task × config × repetition, `run.py`:
 5. Appends a row to `results/results.csv`.
 
 The CSV columns are: `task, level, config, mcp, rep, verify_ok, apply_ok, idempotent,
-checkov_findings, destroy_ok, turns, duration_s, input_tokens, output_tokens,
+checkov_findings, destroy_ok, turns, duration_s (Claude's own `duration_ms`, which excludes
+host suspend), wall_s, input_tokens, output_tokens,
 cache_creation_tokens, cache_read_tokens, cost_usd, stop_reason, model, session_id,
 started_at, log_path`.
 
@@ -110,7 +111,7 @@ floci aws start --detach && floci aws wait
 
 uv run run.py --tasks 01 --configs single,multi --reps 1   # smoke test (2 runs)
 uv run run.py --dry-run                                     # list pending runs
-uv run run.py --reps 2                                      # full stage 1: 15 x 2 x 2 = 60 runs
+systemd-inhibit --what=sleep:idle uv run run.py --reps 2     # full stage 1: 15 x 2 x 2 = 60 runs (no suspend)
 uv run report.py                                            # results/summary.md + summary.png
 
 uv run run.py --mcp on --reps 2                             # stage 2

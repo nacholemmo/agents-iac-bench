@@ -55,6 +55,9 @@ def prepare_workdir(workdir: Path, task_dir: Path, config: str) -> None:
     shutil.copy(TEMPLATES / "run_CLAUDE.md", workdir / "CLAUDE.md")
     if config == "multi":
         shutil.copytree(TEMPLATES / "multi" / "agents", workdir / ".claude" / "agents")
+    # Own (empty) git repo: otherwise Claude Code injects the benchmark repo's git status and
+    # commit messages into the system prompt.
+    subprocess.run(["git", "init", "-q", str(workdir)], check=True)
 
 
 def _settings(workdir: Path) -> dict:
