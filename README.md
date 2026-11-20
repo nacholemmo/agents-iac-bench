@@ -25,9 +25,12 @@ Everything else is identical between the two configurations:
   `CLAUDE.md` with the "Local cloud (floci)" rules (`templates/run_CLAUDE.md`);
 - the same tool permissions, in `--permission-mode dontAsk`, so anything not allow-listed is
   denied. The agent can read and edit files in its own workdir and read the Floci skill. It can
-  run `terraform *`, `checkov *` and read-only `floci` commands (`status`, `env`, `wait`,
-  `services`, `version`). It cannot stop or restart the emulator, run the aws CLI or Python, or
-  use the web. The benchmark's own files (`tasks/`, `results/`, `templates/`, `bench/`) are
+  run `terraform *`, `checkov *`, `aws *` (the environment is forced to `test`/`test` and
+  `localhost:4566`), the read-only helpers `cat`, `tail` and `echo`, and read-only `floci`
+  commands (`status`, `env`, `wait`, `services`, `version`). It cannot stop or restart the
+  emulator, run Python or use the web. Claude Code's path checks stop `cat`/`tail` from
+  reading outside the workdir (tested). The benchmark's own files (`tasks/`, `results/`,
+  `templates/`, `bench/`) are
   explicitly denied. The repo-level `CLAUDE.md` is excluded with `claudeMdExcludes`.
 - the same environment, including the Floci agent skill (see below). MCP servers are off
   (`--strict-mcp-config`, and the claude.ai connectors are disabled).

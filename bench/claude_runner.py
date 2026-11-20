@@ -31,6 +31,11 @@ BASH_ALLOW = [
     "Bash(floci wait*)",
     "Bash(floci services*)",
     "Bash(floci version*)",
+    # Read-only helpers (the AWS env is forced to test/test + localhost by bench/safety.py).
+    "Bash(aws *)",
+    "Bash(cat *)",
+    "Bash(tail *)",
+    "Bash(echo *)",
 ]
 
 
