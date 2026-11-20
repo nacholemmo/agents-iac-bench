@@ -71,16 +71,16 @@ def score(task_dir: Path, workdir: Path, env: dict, log_path: Path) -> Score:
 
         resources = _state_resources(workdir, env, log)
 
-        # 1. Behaviour check (the agent never saw this script).
-        res = _run([sys.executable, "-I", str(task_dir / "verify.py"), str(workdir)],
-                   workdir, env, log, 600)
-        s.verify_ok = res.returncode == 0
-
-        # 2. Second plan: 0 = no changes (idempotent), 2 = drift, 1 = error.
+        # 1. Second plan, before anything touches the emulator: 0 = no changes, 2 = drift, 1 = error.
         res = _run(["terraform", "plan", "-detailed-exitcode", "-input=false", "-no-color", "-lock=false"],
                    workdir, env, log, 600)
         s.apply_ok = bool(resources) and res.returncode in (0, 2)
         s.idempotent = bool(resources) and res.returncode == 0
+
+        # 2. Behaviour check (the agent never saw this script).
+        res = _run([sys.executable, "-I", str(task_dir / "verify.py"), str(workdir)],
+                   workdir, env, log, 600)
+        s.verify_ok = res.returncode == 0
 
         # 3. Static security / best-practice findings.
         s.checkov_findings = _checkov(workdir, env, log)

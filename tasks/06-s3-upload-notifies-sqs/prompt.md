@@ -1,0 +1,1 @@
+Partners upload files to an S3 bucket called `incoming-files`. Whenever a new file is uploaded, we want a message in an SQS queue called `incoming-files-events` telling us which file arrived, so a downstream job can pick it up.

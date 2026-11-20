@@ -1,0 +1,1 @@
+We publish order events to an SNS topic called `orders-events`. Each message carries a message attribute `region` with the value `eu` or `us`. European orders must go to an SQS queue called `orders-eu` and US orders to `orders-us`; each queue should only receive its own region's orders.

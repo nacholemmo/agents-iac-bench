@@ -1,0 +1,1 @@
+I need a DynamoDB table called `user-sessions`. Each item is a login session: it's identified by the user (`user_id`) and the session (`session_id`), both strings, and a user can have many sessions. Sessions should be deleted automatically when they expire; the expiry time is stored in an `expires_at` attribute (epoch seconds).

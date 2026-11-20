@@ -1,0 +1,1 @@
+Our app `myapp` reads its production settings from Parameter Store. Please create these three settings under `/myapp/prod/`: `db_host` = `db.internal`, `db_port` = `5432` and `log_level` = `info`. The app loads everything under that path in one call.

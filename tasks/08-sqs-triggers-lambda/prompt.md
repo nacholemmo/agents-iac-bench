@@ -1,0 +1,1 @@
+We push jobs as JSON messages like `{"job_id": "abc123", "payload": "..."}` into an SQS queue called `jobs`. I want a Python Lambda called `job-worker` that runs automatically for every message in that queue and writes the result to an S3 bucket called `job-results`, as an object named `<job_id>.json` containing the original message.

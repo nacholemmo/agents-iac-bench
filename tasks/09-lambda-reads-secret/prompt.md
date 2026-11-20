@@ -1,0 +1,1 @@
+Our payments provider gave us the API key `sk_test_51abcXYZ9876`. Store it in Secrets Manager under the name `payments/api-key`, never in code or plain environment variables. Then create a Python Lambda called `payments-config` that reads the key when it runs and returns JSON with the last 4 characters, like `{"key_suffix": "9876"}`, so we can check which key is loaded.

@@ -1,0 +1,1 @@
+Set up an SQS queue called `orders` for our order processing. If a message fails to be processed 3 times, it should be moved to a separate queue called `orders-dlq` so we can look at it later instead of losing it or retrying forever.

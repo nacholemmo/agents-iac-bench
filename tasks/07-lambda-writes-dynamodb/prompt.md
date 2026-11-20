@@ -1,0 +1,1 @@
+I want a small Python Lambda function called `record-visit` that saves page visits in a DynamoDB table called `visits`. It gets invoked with an event like `{"page": "/pricing"}` and should store one record per call with the page, the time of the visit and a unique `visit_id` (that's the table's key).
