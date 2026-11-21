@@ -16,12 +16,31 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
+from bench.metrics import derive  # noqa: E402
+
 REPO = Path(__file__).resolve().parent
 RESULTS = REPO / "results"
 LEVELS = ["easy", "medium", "hard", "all"]
 # Categorical slots 1-2 of the validated default palette (blue, orange); fixed per config.
 COLORS = {"single": "#2a78d6", "multi": "#eb6834"}
 INK, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
+
+
+def enrich(df: pd.DataFrame) -> pd.DataFrame:
+    """Recompute turns/duration/tokens/cost from each run's transcripts (see bench/metrics.py)."""
+    rows = []
+    for _, r in df.iterrows():
+        d = derive(REPO / r["log_path"])
+        r = r.copy()
+        for k in ("duration_s", "input_tokens", "output_tokens", "cache_creation_tokens",
+                  "cache_read_tokens", "cost_usd"):
+            if d.get(k) is not None:
+                r[k] = d[k]
+        r["turns"] = d.get("turns_main", r["turns"])
+        r["turns_total"] = d.get("turns_total", r["turns"])
+        r["subagent_calls"] = d.get("subagent_calls", 0)
+        rows.append(r)
+    return pd.DataFrame(rows)
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
@@ -35,6 +54,7 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         "destroy_rate": g["destroy_ok"].mean(),
         "checkov_median": g["checkov_findings"].median(),
         "turns_median": g["turns"].median(),
+        "turns_total_median": g["turns_total"].median(),
         "duration_median_s": g["duration_s"].median(),
         "cost_median_usd": g["cost_usd"].median(),
     }).reset_index()
@@ -44,10 +64,10 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
 
 def to_markdown(s: pd.DataFrame) -> str:
     cols = ["level", "config", "runs", "success_rate", "apply_rate", "idempotent_rate", "destroy_rate",
-            "checkov_median", "turns_median", "duration_median_s", "cost_median_usd"]
+            "checkov_median", "turns_median", "turns_total_median", "duration_median_s", "cost_median_usd"]
     fmt = {
         "success_rate": "{:.0%}", "apply_rate": "{:.0%}", "idempotent_rate": "{:.0%}", "destroy_rate": "{:.0%}",
-        "checkov_median": "{:.1f}", "turns_median": "{:.0f}", "duration_median_s": "{:.0f}",
+        "checkov_median": "{:.1f}", "turns_median": "{:.0f}", "turns_total_median": "{:.0f}", "duration_median_s": "{:.0f}",
         "cost_median_usd": "${:.2f}",
     }
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -62,7 +82,7 @@ def to_markdown(s: pd.DataFrame) -> str:
 
 def chart(s: pd.DataFrame, path: Path) -> None:
     panels = [("success_rate", "Verified success rate", True), ("idempotent_rate", "Idempotent rate", True),
-              ("checkov_median", "Median checkov findings", False), ("turns_median", "Median turns", False)]
+              ("checkov_median", "Median checkov findings", False), ("turns_total_median", "Median turns (incl. subagents)", False)]
     configs = [c for c in COLORS if c in set(s["config"])]
     fig, axes = plt.subplots(2, 2, figsize=(10, 7), facecolor=SURFACE)
     width = 0.8 / max(len(configs), 1)
@@ -100,11 +120,15 @@ def main() -> None:
         df = df[df["mcp"] == args.mcp]
     if df.empty:
         raise SystemExit("no rows to report")
+    df = enrich(df)
+    df.to_csv(RESULTS / "results_enriched.csv", index=False)
     s = summarize(df)
     md = to_markdown(s)
     (RESULTS / "summary.md").write_text(
         f"# Summary (mcp={args.mcp}, {len(df)} runs)\n\n{md}\n\n"
-        "success = verify.py passed; rates are fractions of runs; medians over runs.\n")
+        "success = verify.py passed; rates are fractions of runs; medians over runs. "
+        "turns = main session API turns; turns_total adds subagent turns; duration, turns, tokens and "
+        "cost are recomputed from transcripts (results/results_enriched.csv).\n")
     chart(s, RESULTS / "summary.png")
     print(md)
     print(f"\nwrote {RESULTS / 'summary.md'} and {RESULTS / 'summary.png'}")

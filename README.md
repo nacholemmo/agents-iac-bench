@@ -154,10 +154,19 @@ median duration and median cost. It also draws a 2×2 bar chart of the main metr
   service limits, and signatures are not verified. A run that passes here can still fail on
   real AWS, for example because of a missing permission or a name collision. Task 15 inspects
   the IAM policies statically for this reason.
-- **Turn limits are not symmetric in practice.** `--max-turns` caps the main session's turns.
-  In `multi`, subagent turns run inside a single `Agent` tool call and are not capped by it,
-  and `turns` in the CSV counts only the coordinator's turns. Compare tokens, cost and
-  duration too.
+- **Turn limits and the JSON summary in `multi`.** Subagents run in the background, and every
+  subagent notification wakes the coordinator again. Because of that, `claude -p`'s final JSON
+  reports `num_turns`, `duration_ms` and `usage` only for the *last segment* of the session.
+  `total_cost_usd` and `modelUsage` are cumulative. `bench/metrics.py` recomputes the metrics
+  from the saved transcripts:
+  - `turns` is the API turns of the main session;
+  - `turns_total` adds the subagent turns;
+  - `duration_s` runs from the first to the last transcript event;
+  - tokens come from `modelUsage`.
+
+  `report.py` applies this to every row and writes `results/results_enriched.csv`. For the
+  same reason, `--max-turns` caps each segment of the coordinator, not the whole `multi`
+  session or the subagents. Compare `turns_total`, cost and duration, not only `turns`.
 - **Cost is an estimate.** `total_cost_usd` is computed by Claude Code from token usage at API
   prices. On a subscription you are not billed this amount.
 - **Shared user-level context.** Your user-level `CLAUDE.md`, skills and plugins load in both

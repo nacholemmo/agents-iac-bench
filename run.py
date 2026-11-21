@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from bench import claude_runner, floci, safety
+from bench import claude_runner, floci, metrics, safety
 from bench.score import score
 
 REPO = Path(__file__).resolve().parent
@@ -101,6 +101,15 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
         "model": args.model, "session_id": res.session_id, "started_at": started,
         "log_path": str(workdir.relative_to(REPO)),
     }
+    # JSON turns/duration/usage cover only the last session segment when subagents run in the
+    # background; use transcript- and modelUsage-derived values instead (see bench/metrics.py).
+    derived = metrics.derive(workdir)
+    for k in ("duration_s", "input_tokens", "output_tokens", "cache_creation_tokens",
+              "cache_read_tokens", "cost_usd"):
+        if derived.get(k) is not None:
+            row[k] = derived[k]
+    if "turns_main" in derived:
+        row["turns"] = derived["turns_main"]
     print(f"  verify={s.verify_ok} apply={s.apply_ok} idempotent={s.idempotent} "
           f"checkov={s.checkov_findings} destroy={s.destroy_ok}", flush=True)
     return row
