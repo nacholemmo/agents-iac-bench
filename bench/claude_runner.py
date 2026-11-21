@@ -50,6 +50,11 @@ class ClaudeResult:
         return self.data.get(key, default)
 
 
+def claude_version() -> str:
+    out = subprocess.run(["claude", "--version"], capture_output=True, text=True)
+    return out.stdout.split()[0] if out.stdout else "unknown"
+
+
 def prepare_workdir(workdir: Path, task_dir: Path, config: str) -> None:
     """Copy only what the agent is allowed to see. verify.py is never copied."""
     if workdir.exists():
@@ -144,7 +149,8 @@ def run_claude(workdir: Path, config: str, env: dict, *, model: str, effort: str
                         mcp=mcp, session_id=session_id)
     prompt = (workdir / "prompt.md").read_text()
     (workdir / "claude_cmd.json").write_text(json.dumps(cmd, indent=2))
-    env = {**env, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    # No auto-update mid-experiment (it swaps the binary and changes the environment).
+    env = {**env, "ENABLE_CLAUDEAI_MCP_SERVERS": "false", "DISABLE_AUTOUPDATER": "1"}
     t0 = time.time()
     try:
         res = subprocess.run(cmd, cwd=workdir, env=env, input=prompt, capture_output=True,

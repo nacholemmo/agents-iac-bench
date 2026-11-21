@@ -29,7 +29,7 @@ RESULTS = REPO / "results" / "results.csv"
 FIELDS = [
     "task", "level", "config", "mcp", "rep", "verify_ok", "apply_ok", "idempotent",
     "checkov_findings", "destroy_ok", "turns", "duration_s", "wall_s", "input_tokens", "output_tokens",
-    "cache_creation_tokens", "cache_read_tokens", "cost_usd", "stop_reason", "model", "session_id",
+    "cache_creation_tokens", "cache_read_tokens", "cost_usd", "stop_reason", "model", "claude_version", "session_id",
     "started_at", "log_path",
 ]
 
@@ -73,7 +73,9 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
         workdir, config, env, model=args.model, effort=args.effort, max_turns=args.max_turns,
         mcp=args.mcp == "on", timeout_s=args.timeout,
     )
-    if not res.data or (res.get("is_error") and not res.get("num_turns")):
+    api_error = res.get("api_error_status")
+    limit_hit = "limit" in str(res.get("result", "")).lower() and res.get("is_error")
+    if not res.data or api_error or limit_hit or (res.get("is_error") and not res.get("num_turns")):
         # No usable session (usage limit, auth, crash): do not record, so a later run retries it.
         print(f"  claude produced no result (exit {res.returncode}). stderr tail:\n"
               f"{(workdir / 'claude.stderr').read_text()[-1500:]}\n  {res.get('result', '')}", flush=True)
@@ -98,7 +100,7 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
         "cache_read_tokens": usage.get("cache_read_input_tokens", ""),
         "cost_usd": res.get("total_cost_usd", ""),
         "stop_reason": res.get("subtype") or f"exit{res.returncode}",
-        "model": args.model, "session_id": res.session_id, "started_at": started,
+        "model": args.model, "claude_version": args.claude_version, "session_id": res.session_id, "started_at": started,
         "log_path": str(workdir.relative_to(REPO)),
     }
     # JSON turns/duration/usage cover only the last session segment when subagents run in the
@@ -130,6 +132,8 @@ def main() -> int:
     args = ap.parse_args()
 
     safety.check_no_real_credentials()
+    args.claude_version = claude_runner.claude_version()
+    print(f"Claude Code {args.claude_version}")
     env = safety.sandbox_env({"TF_PLUGIN_CACHE_DIR": str(Path.home() / ".terraform.d" / "plugin-cache")})
     Path(env["TF_PLUGIN_CACHE_DIR"]).mkdir(parents=True, exist_ok=True)
 
