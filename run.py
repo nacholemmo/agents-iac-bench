@@ -145,6 +145,14 @@ def main() -> int:
     if not tasks:
         ap.error("no tasks matched")
 
+    if RESULTS.exists():
+        with RESULTS.open() as f:
+            versions = {r.get("claude_version") for r in csv.DictReader(f)} - {None, ""}
+        if versions and versions != {args.claude_version}:
+            print(f"Claude Code is {args.claude_version} but results.csv has rows from {sorted(versions)}. "
+                  "Refusing to mix versions: reinstall the same version or start a fresh results file.")
+            return 3
+
     done = done_keys()
     pending = [(t, c, r) for r in range(1, args.reps + 1) for t in tasks for c in configs
                if (t.name, c, args.mcp, str(r)) not in done]

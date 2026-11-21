@@ -142,7 +142,7 @@ median duration and median cost. It also draws a 2×2 bar chart of the main metr
 
 | Component | Version |
 |-----------|---------|
-| Claude Code | 2.1.329 (headless `claude -p`, subscription auth) |
+| Claude Code | 2.1.330 (headless `claude -p`, subscription auth). Auto-update is disabled inside runs, the version is stored per row (`claude_version`), and `run.py` refuses to mix versions in one results file. |
 | Terraform | 1.15.9, AWS provider `~> 6.0` (6.73.0 at build time) |
 | Floci (AWS emulator) | server 2.5.0 `floci-always-free`, image `floci/floci@sha256:a0fbf944…58e19`, CLI 1.0.0 |
 | Floci agent skill | **installed** user-level at `~/.claude/skills/floci`: skill `floci` from `floci-io/floci-cli` @ commit `2b721ae` (plugin.json version 1.0.6). Present for both configs in every run. |
