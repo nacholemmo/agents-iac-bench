@@ -35,7 +35,7 @@ Everything else is identical between the two configurations:
 - the same environment, including the Floci agent skill (see below). MCP servers are off
   (`--strict-mcp-config`, and the claude.ai connectors are disabled).
 
-### Stage 2 (ready, not run yet): Terraform MCP server on/off
+### Stage 2 (pilot, partial): Terraform MCP server on/off
 
 `mcp/terraform-mcp.json` runs HashiCorp's Terraform MCP server with Docker
 (`hashicorp/terraform-mcp-server:1.4.1`, pull it first). Without an HCP Terraform token it
@@ -234,6 +234,36 @@ What the numbers show:
   variable", so the row has `apply_ok`, `idempotent` and `destroy_ok` set to false. The row is
   kept as is, because the rules were the same for both configs. Still, it shows a
   deliberate design choice, not a broken deployment.
+
+## Results (stage 2 pilot, preliminary)
+
+Before spending a full 60-run matrix, a pilot ran `single` with `--mcp on` on the medium and
+hard tasks, one rep each. It stopped after 6 of 10 runs (tasks 06–11) when the subscription's
+weekly limit was hit. To finish it, rerun
+`uv run run.py --mcp on --configs single --tasks 06,07,08,09,10,11,12,13,14,15 --reps 1`.
+The full table is in `results/summary_mcp-on.md`.
+
+| Task | MCP calls | Verified | Checkov failed (MCP on) | Checkov failed (stage 1, rep 1) | Est. cost (MCP on) | Est. cost (stage 1, rep 1) |
+|------|---:|:---:|---:|---:|---:|---:|
+| 06 | 0 | ✓ | 5 | 7 | $0.23 | $0.22 |
+| 07 | 0 | ✓ | 10 | 10 | $0.28 | $0.24 |
+| 08 | 0 | ✓ | 14 | 15 | $0.39 | $0.30 |
+| 09 | 0 | ✓ | 8 | 8 | $0.29 | $0.21 |
+| 10 | 0 | ✓ | 7 | 7 | $0.19 | $0.24 |
+| 11 | 0 | ✓ | 18 | 16 | $0.42 | $0.33 |
+
+- **The agent never called the MCP server.** It made no calls in any of the 6 pilot runs, nor
+  in the 2 earlier smoke runs on task 10 (one single, one multi). The tools load deferred, so
+  the agent sees only their names. The one ToolSearch call in the pilot loaded `Monitor`, not
+  the MCP tools. With Claude Code's default tool loading, this model writes AWS Terraform
+  without consulting the registry.
+- Checkov findings match stage 1 within noise. Cost is a little higher in 5 of 6 tasks, but 6
+  runs cannot separate that from run-to-run variation.
+- **Preliminary conclusion:** with default tool loading, adding the Terraform MCP server
+  changes nothing measurable, because it is not used. A full stage 2 would mostly re-measure
+  stage 1. To measure what the MCP adds *when used*, load the tools eagerly
+  (`ENABLE_TOOL_SEARCH=false`). Then rerun stage 1 the same way too, so that the MCP server
+  stays the only difference between the stages.
 
 ## Limitations
 
