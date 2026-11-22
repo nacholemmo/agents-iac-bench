@@ -35,12 +35,28 @@ Everything else is identical between the two configurations:
 - the same environment, including the Floci agent skill (see below). MCP servers are off
   (`--strict-mcp-config`, and the claude.ai connectors are disabled).
 
-### Stage 2 (prepared, not used yet): Terraform MCP server on/off
+### Stage 2 (ready, not run yet): Terraform MCP server on/off
 
 `mcp/terraform-mcp.json` runs HashiCorp's Terraform MCP server with Docker
-(`hashicorp/terraform-mcp-server:1.4.1`). `run.py --mcp on` passes it to both configurations
-and allows its tools. Results are keyed by `mcp`, so stage-1 and stage-2 rows live in the same
-CSV, and `runs/<config>-mcp/` keeps their workdirs apart.
+(`hashicorp/terraform-mcp-server:1.4.1`, pull it first). Without an HCP Terraform token it
+exposes 9 read-only tools for the public registry: provider and module docs, latest versions
+and policies. Nothing in it can create infrastructure.
+
+`run.py --mcp on` passes the server to both configurations and allows its tools:
+
+- **Subagents get it too.** A subagent only gets the tools in its frontmatter, so in `multi`
+  every agent's `tools:` line also gets `mcp__terraform` in stage 2. Otherwise only the
+  coordinator, which writes no code, could use it.
+- **Tool loading is Claude Code's default.** MCP tools are *deferred*: the agent sees their
+  names and must load them with ToolSearch before calling them. This keeps the MCP server as
+  the only difference from stage 1. As a result, agents may rarely call it. In the smoke test
+  on task 10, neither config did. `report.py --mcp on` therefore shows `mcp_calls_mean` and
+  `mcp_used_rate`, counted from the main and subagent transcripts. Read the stage-2 deltas
+  together with those two columns.
+
+Results are keyed by `mcp`, so stage-1 and stage-2 rows live in the same CSV, and
+`runs/<config>-mcp/` keeps their workdirs apart. `report.py --mcp on` writes
+`results/summary_mcp-on.md` / `.png` and leaves the stage-1 summary alone.
 
 ### Dataset
 
@@ -118,11 +134,13 @@ uv run run.py --dry-run                                     # list pending runs
 systemd-inhibit --what=sleep:idle uv run run.py --reps 2     # full stage 1: 15 x 2 x 2 = 60 runs (no suspend)
 uv run report.py                                            # results/summary.md + summary.png
 
-uv run run.py --mcp on --reps 2                             # stage 2
-uv run report.py --mcp on
+docker pull hashicorp/terraform-mcp-server:1.4.1
+systemd-inhibit --what=sleep:idle uv run run.py --mcp on --reps 2   # stage 2: 60 more runs
+uv run report.py --mcp on                                  # results/summary_mcp-on.md + .png
 ```
 
 Useful flags: `--max-turns`, `--model`, `--effort`, `--timeout` (seconds per claude run),
+`--results PATH` (append to another CSV, for smoke tests),
 `--tasks 01,11` (ids or names).
 
 `report.py` builds a table by configuration and level with these columns: success rate

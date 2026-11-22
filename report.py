@@ -2,7 +2,7 @@
 """Summarize results/results.csv by configuration and level: markdown table + chart.
 
   uv run report.py                 # writes results/summary.md and results/summary.png
-  uv run report.py --mcp on        # only stage-2 rows
+  uv run report.py --mcp on        # only stage-2 rows -> summary_mcp-on.md / .png
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ def enrich(df: pd.DataFrame) -> pd.DataFrame:
         r["turns"] = d.get("turns_main", r["turns"])
         r["turns_total"] = d.get("turns_total", r["turns"])
         r["subagent_calls"] = d.get("subagent_calls", 0)
+        r["mcp_calls"] = d.get("mcp_calls", 0)
         rows.append(r)
     return pd.DataFrame(rows)
 
@@ -63,19 +64,23 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         "turns_total_median": g["turns_total"].median(),
         "duration_median_s": g["duration_s"].median(),
         "cost_median_usd": g["cost_usd"].median(),
+        "mcp_calls_mean": g["mcp_calls"].mean(),
+        "mcp_used_rate": g["mcp_calls"].apply(lambda x: (x > 0).mean()),
     }).reset_index()
     out["level"] = pd.Categorical(out["level"], LEVELS, ordered=True)
     return out.sort_values(["level", "config"])
 
 
-def to_markdown(s: pd.DataFrame) -> str:
+def to_markdown(s: pd.DataFrame, show_mcp: bool = False) -> str:
     cols = ["level", "config", "runs", "success_rate", "apply_rate", "idempotent_rate", "destroy_rate",
             "checkov_median", "checkov_mean", "checkov_skipped_mean", "checkov_total_mean", "turns_median", "turns_total_median", "duration_median_s", "cost_median_usd"]
+    if show_mcp:
+        cols += ["mcp_calls_mean", "mcp_used_rate"]
     fmt = {
         "success_rate": "{:.0%}", "apply_rate": "{:.0%}", "idempotent_rate": "{:.0%}", "destroy_rate": "{:.0%}",
         "checkov_median": "{:.1f}", "checkov_mean": "{:.1f}", "checkov_skipped_mean": "{:.1f}",
         "checkov_total_mean": "{:.1f}", "turns_median": "{:.0f}", "turns_total_median": "{:.0f}", "duration_median_s": "{:.0f}",
-        "cost_median_usd": "${:.2f}",
+        "cost_median_usd": "${:.2f}", "mcp_calls_mean": "{:.1f}", "mcp_used_rate": "{:.0%}",
     }
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for _, r in s[cols].iterrows():
@@ -123,6 +128,7 @@ def chart(s: pd.DataFrame, path: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--csv", default=str(RESULTS / "results.csv"))
+    ap.add_argument("--out", default=str(RESULTS), help="output directory")
     ap.add_argument("--mcp", default="off", choices=["off", "on", "any"])
     args = ap.parse_args()
 
@@ -132,19 +138,24 @@ def main() -> None:
     if df.empty:
         raise SystemExit("no rows to report")
     df = enrich(df)
-    df.to_csv(RESULTS / "results_enriched.csv", index=False)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    sfx = "" if args.mcp == "off" else f"_mcp-{args.mcp}"  # stage 1 keeps the plain names
+    df.to_csv(out / f"results_enriched{sfx}.csv", index=False)
     s = summarize(df)
-    md = to_markdown(s)
-    (RESULTS / "summary.md").write_text(
+    md = to_markdown(s, show_mcp=args.mcp != "off")
+    (out / f"summary{sfx}.md").write_text(
         f"# Summary (mcp={args.mcp}, {len(df)} runs)\n\n{md}\n\n"
         "success = verify.py passed; rates are fractions of runs; medians over runs. "
         "checkov = failed checks; checkov_skipped = checks the agent suppressed in the code with "
         "`#checkov:skip=...`; checkov_total = failed + skipped (means are per run). "
         "turns = main session API turns; turns_total adds subagent turns; duration, turns, tokens and "
-        "cost are recomputed from transcripts (results/results_enriched.csv).\n")
-    chart(s, RESULTS / "summary.png")
+        "cost are recomputed from transcripts (results/results_enriched.csv). "
+        "mcp_calls = Terraform MCP tool calls per run (main session + subagents); "
+        "mcp_used_rate = share of runs with at least one call.\n")
+    chart(s, out / f"summary{sfx}.png")
     print(md)
-    print(f"\nwrote {RESULTS / 'summary.md'} and {RESULTS / 'summary.png'}")
+    print(f"\nwrote {out / f'summary{sfx}.md'} and {out / f'summary{sfx}.png'}")
 
 
 if __name__ == "__main__":

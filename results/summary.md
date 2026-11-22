@@ -11,4 +11,4 @@
 | all | multi | 30 | 100% | 97% | 97% | 97% | 2.0 | 4.4 | 1.9 | 6.3 | 6 | 32 | 367 | $1.07 |
 | all | single | 30 | 100% | 100% | 100% | 100% | 7.0 | 8.1 | 0.0 | 8.1 | 8 | 8 | 114 | $0.22 |
 
-success = verify.py passed; rates are fractions of runs; medians over runs. checkov = failed checks; checkov_skipped = checks the agent suppressed in the code with `#checkov:skip=...`; checkov_total = failed + skipped (means are per run). turns = main session API turns; turns_total adds subagent turns; duration, turns, tokens and cost are recomputed from transcripts (results/results_enriched.csv).
+success = verify.py passed; rates are fractions of runs; medians over runs. checkov = failed checks; checkov_skipped = checks the agent suppressed in the code with `#checkov:skip=...`; checkov_total = failed + skipped (means are per run). turns = main session API turns; turns_total adds subagent turns; duration, turns, tokens and cost are recomputed from transcripts (results/results_enriched.csv). mcp_calls = Terraform MCP tool calls per run (main session + subagents); mcp_used_rate = share of runs with at least one call.

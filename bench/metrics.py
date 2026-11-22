@@ -14,9 +14,9 @@ from datetime import datetime
 from pathlib import Path
 
 
-def _transcript_stats(path: Path) -> tuple[int, datetime | None, datetime | None]:
-    """(assistant API turns, first timestamp, last timestamp) of one transcript file."""
-    ids, first, last = set(), None, None
+def _transcript_stats(path: Path) -> tuple[int, datetime | None, datetime | None, int]:
+    """(assistant API turns, first timestamp, last timestamp, MCP tool calls) of one transcript."""
+    ids, first, last, mcp_calls = set(), None, None, 0
     for line in path.open():
         try:
             e = json.loads(line)
@@ -28,8 +28,12 @@ def _transcript_stats(path: Path) -> tuple[int, datetime | None, datetime | None
             first = t if first is None or t < first else first
             last = t if last is None or t > last else last
         if e.get("type") == "assistant":
-            ids.add((e.get("message") or {}).get("id"))
-    return len(ids), first, last
+            msg = e.get("message") or {}
+            ids.add(msg.get("id"))
+            for c in msg.get("content") or []:
+                if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name", "").startswith("mcp__"):
+                    mcp_calls += 1
+    return len(ids), first, last, mcp_calls
 
 
 def derive(workdir: Path) -> dict:
@@ -38,11 +42,12 @@ def derive(workdir: Path) -> dict:
     main = workdir / "transcript.jsonl"
     out: dict = {}
     if main.exists():
-        turns_main, first, last = _transcript_stats(main)
+        turns_main, first, last, mcp_calls = _transcript_stats(main)
         sub_turns, n_sub = 0, 0
         for f in sorted((workdir / "transcript" / "subagents").glob("*.jsonl")):
-            t, _, sub_last = _transcript_stats(f)
+            t, _, sub_last, sub_mcp = _transcript_stats(f)
             sub_turns += t
+            mcp_calls += sub_mcp
             n_sub += 1
             if sub_last and (last is None or sub_last > last):
                 last = sub_last
@@ -51,6 +56,7 @@ def derive(workdir: Path) -> dict:
             turns_subagents=sub_turns,
             turns_total=turns_main + sub_turns,
             subagent_calls=n_sub,
+            mcp_calls=mcp_calls,
             duration_s=round((last - first).total_seconds(), 1) if first and last else None,
         )
     cj = workdir / "claude.json"
