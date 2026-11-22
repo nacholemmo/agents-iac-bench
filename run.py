@@ -72,7 +72,7 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
 
     print(f"[{started}] {task.name} | {config} | mcp={args.mcp} | rep {rep}: restarting floci", flush=True)
     floci.restart()
-    claude_runner.prepare_workdir(workdir, task, config)
+    claude_runner.prepare_workdir(workdir, task, config, mcp=args.mcp == "on")
 
     print("  running claude -p ...", flush=True)
     res = claude_runner.run_claude(
@@ -125,6 +125,7 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
 
 
 def main() -> int:
+    global RESULTS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tasks", help="comma-separated task ids or names (default: all)")
     ap.add_argument("--configs", default="single,multi")
@@ -135,8 +136,11 @@ def main() -> int:
     ap.add_argument("--mcp", default="off", choices=["off", "on"],
                     help="stage 2: give the agent the HashiCorp Terraform MCP server")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per claude run")
+    ap.add_argument("--results", default=str(RESULTS),
+                    help="CSV to append to (e.g. a scratch file for smoke tests)")
     ap.add_argument("--dry-run", action="store_true", help="list pending runs and exit")
     args = ap.parse_args()
+    RESULTS = Path(args.results).resolve()
 
     safety.check_no_real_credentials()
     args.claude_version = claude_runner.claude_version()
@@ -163,7 +167,7 @@ def main() -> int:
     done = done_keys()
     pending = [(t, c, r) for r in range(1, args.reps + 1) for t in tasks for c in configs
                if (t.name, c, args.mcp, str(r)) not in done]
-    print(f"{len(pending)} pending runs ({len(done)} rows already in {RESULTS.relative_to(REPO)})")
+    print(f"{len(pending)} pending runs ({len(done)} rows already in {RESULTS})")
     if args.dry_run:
         for t, c, r in pending:
             print(f"  {t.name} {c} rep{r}")

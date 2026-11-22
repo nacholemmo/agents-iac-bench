@@ -55,7 +55,7 @@ def claude_version() -> str:
     return out.stdout.split()[0] if out.stdout else "unknown"
 
 
-def prepare_workdir(workdir: Path, task_dir: Path, config: str) -> None:
+def prepare_workdir(workdir: Path, task_dir: Path, config: str, mcp: bool = False) -> None:
     """Copy only what the agent is allowed to see. verify.py is never copied."""
     if workdir.exists():
         shutil.rmtree(workdir)
@@ -65,6 +65,14 @@ def prepare_workdir(workdir: Path, task_dir: Path, config: str) -> None:
     shutil.copy(TEMPLATES / "run_CLAUDE.md", workdir / "CLAUDE.md")
     if config == "multi":
         shutil.copytree(TEMPLATES / "multi" / "agents", workdir / ".claude" / "agents")
+        if mcp:
+            # Subagents only get the tools listed in their frontmatter. In stage 2 every subagent
+            # also gets the Terraform MCP server, so the team sees the same tools as `single`.
+            for f in (workdir / ".claude" / "agents").glob("*.md"):
+                lines = f.read_text().splitlines(keepends=True)
+                i = next(n for n, l in enumerate(lines) if l.startswith("tools:"))
+                lines[i] = lines[i].rstrip("\n") + ", mcp__terraform\n"
+                f.write_text("".join(lines))
     # Own (empty) git repo: otherwise Claude Code injects the benchmark repo's git status and
     # commit messages into the system prompt.
     subprocess.run(["git", "init", "-q", str(workdir)], check=True)
