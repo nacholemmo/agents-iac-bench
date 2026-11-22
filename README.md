@@ -148,6 +148,47 @@ median duration and median cost. It also draws a 2×2 bar chart of the main metr
 | Floci agent skill | **installed** user-level at `~/.claude/skills/floci`: skill `floci` from `floci-io/floci-cli` @ commit `2b721ae` (plugin.json version 1.0.6). Present for both configs in every run. |
 | checkov | 3.4.6 |
 
+## Results (stage 1)
+
+60 runs (15 tasks × 2 configs × 2 reps), all on Claude Code 2.1.330 with `claude-opus-5-5` and
+effort `medium`, with MCP off. The raw data is in `results/results.csv`, with metrics recomputed
+from transcripts in `results/results_enriched.csv`. The full table is in `results/summary.md`.
+
+![Single vs multi summary](results/summary.png)
+
+| Level | Config | Verified success | Idempotent | Median checkov findings | Median turns (incl. subagents) | Median duration | Median est. cost |
+|-------|--------|---:|---:|---:|---:|---:|---:|
+| easy | single | 100% | 100% | 2.5 | 5 | 58 s | $0.14 |
+| easy | multi | 100% | 100% | 0 | 28 | 276 s | $0.77 |
+| medium | single | 100% | 100% | 9 | 9 | 108 s | $0.24 |
+| medium | multi | 100% | 90% | 9.5 | 35 | 369 s | $1.09 |
+| hard | single | 100% | 100% | 14 | 10 | 132 s | $0.29 |
+| hard | multi | 100% | 100% | 4 | 34 | 405 s | $1.18 |
+| **all** | **single** | **100%** | **100%** | **7** | **8** | **114 s** | **$0.22** |
+| **all** | **multi** | **100%** | **97%** | **2** | **32** | **367 s** | **$1.07** |
+
+What the numbers show:
+
+- **No difference in function.** Both configurations passed `verify.py` in all 30 of their
+  runs. With this model, the dataset does not separate the two configs on success.
+- **The team ships fewer checkov findings.** Multi had a lower median in 13 of 15 tasks. The
+  gap is largest on hard tasks (4 vs 14) and on task 13 (0 vs 10). Task 10 is the exception,
+  where multi had 10 findings against single's 7. The likely cause is the reviewer subagent,
+  which runs checkov and sends fixes back to the writer.
+- **The team costs much more.** Multi takes about 5× the estimated cost, 3× the duration and
+  4× the turns.
+- **What the comparison measures.** Single also had `checkov` allowed but was never told to use
+  it. So the comparison is "a team with a review step" against "a single agent with no review
+  instruction", not subagents in isolation. A natural follow-up is a `single` variant whose
+  prompt asks it to review with checkov before applying.
+- **The one non-idempotent row is a scoring artifact.** In task 09 (multi, rep 2), the agent
+  made the API key a required Terraform variable with no default, so the key never lands in a
+  file. It then passed the key with `-var` at apply time. `verify.py` passed. The harness then
+  runs `plan` and `destroy` without inputs, and both fail with "No value for required
+  variable", so the row has `apply_ok`, `idempotent` and `destroy_ok` set to false. The row is
+  kept as is, because the rules were the same for both configs. Still, it shows a
+  deliberate design choice, not a broken deployment.
+
 ## Limitations
 
 - **An emulator is not AWS.** Floci does not enforce IAM policies, resource quotas or most
@@ -174,5 +215,8 @@ median duration and median cost. It also draws a 2×2 bar chart of the main metr
   `CLAUDE.md` files from the repo are excluded.
 - **Small samples.** 15 tasks × a few repetitions give wide confidence intervals. LLM runs are
   non-deterministic, so use at least 2 repetitions.
+- **Scoring assumes a root that runs without inputs.** The post-run `plan` and `destroy` pass
+  no `-var` values. A configuration that needs inputs at plan time is scored as not applied,
+  not idempotent and not destroyed, even when it works. Task 09 has one such row.
 - `checkov` counts failed checks. Some of them, such as KMS CMKs or cross-region replication,
   are debatable for these requests. Read them as relative, not absolute.
