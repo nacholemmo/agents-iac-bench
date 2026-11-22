@@ -28,7 +28,7 @@ RESULTS = REPO / "results" / "results.csv"
 
 FIELDS = [
     "task", "level", "config", "mcp", "rep", "verify_ok", "apply_ok", "idempotent",
-    "checkov_findings", "destroy_ok", "turns", "duration_s", "wall_s", "input_tokens", "output_tokens",
+    "checkov_findings", "checkov_skipped", "destroy_ok", "turns", "duration_s", "wall_s", "input_tokens", "output_tokens",
     "cache_creation_tokens", "cache_read_tokens", "cost_usd", "stop_reason", "model", "claude_version", "session_id",
     "started_at", "log_path",
 ]
@@ -51,6 +51,12 @@ def done_keys() -> set[tuple]:
 def append_row(row: dict) -> None:
     RESULTS.parent.mkdir(parents=True, exist_ok=True)
     new = not RESULTS.exists()
+    if not new:
+        with RESULTS.open() as f:
+            header = next(csv.reader(f), [])
+        if header != FIELDS:
+            raise SystemExit(f"{RESULTS} has different columns than this run.py; "
+                             "migrate it first (e.g. uv run python -m bench.backfill_checkov)")
     with RESULTS.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new:
@@ -90,6 +96,7 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
         "task": task.name, "level": level, "config": config, "mcp": args.mcp, "rep": rep,
         "verify_ok": int(s.verify_ok), "apply_ok": int(s.apply_ok), "idempotent": int(s.idempotent),
         "checkov_findings": "" if s.checkov_findings is None else s.checkov_findings,
+        "checkov_skipped": "" if s.checkov_skipped is None else s.checkov_skipped,
         "destroy_ok": int(s.destroy_ok), "turns": res.get("num_turns", ""),
         # Claude's own clock (excludes host suspend); wall_s includes everything.
         "duration_s": round(res.get("duration_ms", res.duration_s * 1000) / 1000, 1),
@@ -113,7 +120,7 @@ def run_one(task: Path, config: str, rep: int, args, env: dict) -> dict | None:
     if "turns_main" in derived:
         row["turns"] = derived["turns_main"]
     print(f"  verify={s.verify_ok} apply={s.apply_ok} idempotent={s.idempotent} "
-          f"checkov={s.checkov_findings} destroy={s.destroy_ok}", flush=True)
+          f"checkov={s.checkov_findings} (+{s.checkov_skipped} skipped) destroy={s.destroy_ok}", flush=True)
     return row
 
 

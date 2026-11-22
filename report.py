@@ -44,6 +44,9 @@ def enrich(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
+    if "checkov_skipped" not in df:
+        df = df.assign(checkov_skipped=0)
+    df = df.assign(checkov_total=df["checkov_findings"] + df["checkov_skipped"])
     df = pd.concat([df, df.assign(level="all")])
     g = df.groupby(["config", "level"])
     out = pd.DataFrame({
@@ -53,6 +56,9 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         "idempotent_rate": g["idempotent"].mean(),
         "destroy_rate": g["destroy_ok"].mean(),
         "checkov_median": g["checkov_findings"].median(),
+        "checkov_mean": g["checkov_findings"].mean(),
+        "checkov_skipped_mean": g["checkov_skipped"].mean(),
+        "checkov_total_mean": g["checkov_total"].mean(),
         "turns_median": g["turns"].median(),
         "turns_total_median": g["turns_total"].median(),
         "duration_median_s": g["duration_s"].median(),
@@ -64,10 +70,11 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
 
 def to_markdown(s: pd.DataFrame) -> str:
     cols = ["level", "config", "runs", "success_rate", "apply_rate", "idempotent_rate", "destroy_rate",
-            "checkov_median", "turns_median", "turns_total_median", "duration_median_s", "cost_median_usd"]
+            "checkov_median", "checkov_mean", "checkov_skipped_mean", "checkov_total_mean", "turns_median", "turns_total_median", "duration_median_s", "cost_median_usd"]
     fmt = {
         "success_rate": "{:.0%}", "apply_rate": "{:.0%}", "idempotent_rate": "{:.0%}", "destroy_rate": "{:.0%}",
-        "checkov_median": "{:.1f}", "turns_median": "{:.0f}", "turns_total_median": "{:.0f}", "duration_median_s": "{:.0f}",
+        "checkov_median": "{:.1f}", "checkov_mean": "{:.1f}", "checkov_skipped_mean": "{:.1f}",
+        "checkov_total_mean": "{:.1f}", "turns_median": "{:.0f}", "turns_total_median": "{:.0f}", "duration_median_s": "{:.0f}",
         "cost_median_usd": "${:.2f}",
     }
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -82,7 +89,7 @@ def to_markdown(s: pd.DataFrame) -> str:
 
 def chart(s: pd.DataFrame, path: Path) -> None:
     panels = [("success_rate", "Verified success rate", True), ("idempotent_rate", "Idempotent rate", True),
-              ("checkov_median", "Median checkov findings", False), ("turns_total_median", "Median turns (incl. subagents)", False)]
+              ("checkov_mean", "Mean checkov findings: failed + suppressed (hatched)", False), ("turns_total_median", "Median turns (incl. subagents)", False)]
     configs = [c for c in COLORS if c in set(s["config"])]
     fig, axes = plt.subplots(2, 2, figsize=(10, 7), facecolor=SURFACE)
     width = 0.8 / max(len(configs), 1)
@@ -92,6 +99,10 @@ def chart(s: pd.DataFrame, path: Path) -> None:
             sub = s[s["config"] == cfg].set_index("level").reindex(LEVELS)
             xs = [j + (i - (len(configs) - 1) / 2) * width for j in range(len(LEVELS))]
             ax.bar(xs, sub[col].fillna(0), width * 0.92, color=COLORS[cfg], label=cfg, zorder=2)
+            if col == "checkov_mean":
+                # Checks the agent suppressed with #checkov:skip, stacked on top of the failed ones.
+                ax.bar(xs, sub["checkov_skipped_mean"].fillna(0), width * 0.92, bottom=sub[col].fillna(0),
+                       color=SURFACE, edgecolor=COLORS[cfg], hatch="////", linewidth=1, zorder=2)
         ax.set_title(title, loc="left", color=INK, fontsize=11)
         ax.set_xticks(range(len(LEVELS)), LEVELS, color=MUTED)
         ax.tick_params(colors=MUTED, length=0)
@@ -127,6 +138,8 @@ def main() -> None:
     (RESULTS / "summary.md").write_text(
         f"# Summary (mcp={args.mcp}, {len(df)} runs)\n\n{md}\n\n"
         "success = verify.py passed; rates are fractions of runs; medians over runs. "
+        "checkov = failed checks; checkov_skipped = checks the agent suppressed in the code with "
+        "`#checkov:skip=...`; checkov_total = failed + skipped (means are per run). "
         "turns = main session API turns; turns_total adds subagent turns; duration, turns, tokens and "
         "cost are recomputed from transcripts (results/results_enriched.csv).\n")
     chart(s, RESULTS / "summary.png")

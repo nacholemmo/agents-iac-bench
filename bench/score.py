@@ -14,7 +14,8 @@ class Score:
     verify_ok: bool = False
     apply_ok: bool = False
     idempotent: bool = False
-    checkov_findings: int | None = None
+    checkov_findings: int | None = None   # failed checks
+    checkov_skipped: int | None = None    # checks suppressed in the code (#checkov:skip=...)
     destroy_ok: bool = False
     notes: list[str] = field(default_factory=list)
 
@@ -48,18 +49,20 @@ def _state_resources(workdir: Path, env: dict, log) -> list[str]:
     return [l for l in res.stdout.splitlines() if l.strip()] if res.returncode == 0 else []
 
 
-def _checkov(workdir: Path, env: dict, log) -> int | None:
+def checkov_counts(workdir: Path, env: dict, log) -> tuple[int | None, int | None]:
+    """(failed, skipped) checkov checks. No --quiet: it would hide skipped checks."""
     res = _run(
-        ["checkov", "-d", ".", "--framework", "terraform", "-o", "json", "--quiet", "--compact",
+        ["checkov", "-d", ".", "--framework", "terraform", "-o", "json", "--compact",
          "--skip-path", ".terraform", "--skip-path", ".claude"],
         workdir, env, log, 600,
     )
     try:
         data = json.loads(res.stdout)
     except json.JSONDecodeError:
-        return None
+        return None, None
     reports = data if isinstance(data, list) else [data]
-    return sum(int(r.get("summary", {}).get("failed", 0)) for r in reports)
+    return (sum(int(r.get("summary", {}).get("failed", 0)) for r in reports),
+            sum(int(r.get("summary", {}).get("skipped", 0)) for r in reports))
 
 
 def score(task_dir: Path, workdir: Path, env: dict, log_path: Path) -> Score:
@@ -82,8 +85,8 @@ def score(task_dir: Path, workdir: Path, env: dict, log_path: Path) -> Score:
                    workdir, env, log, 600)
         s.verify_ok = res.returncode == 0
 
-        # 3. Static security / best-practice findings.
-        s.checkov_findings = _checkov(workdir, env, log)
+        # 3. Static security / best-practice findings; suppressed checks are counted separately.
+        s.checkov_findings, s.checkov_skipped = checkov_counts(workdir, env, log)
 
         # 4. Tear down.
         res = _run(["terraform", "destroy", "-auto-approve", "-input=false", "-no-color"],

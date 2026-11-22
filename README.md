@@ -88,12 +88,13 @@ For each task × config × repetition, `run.py`:
    1. `terraform plan -detailed-exitcode`, which gives `apply_ok` (state is non-empty and the
       plan does not error) and `idempotent` (exit code 0);
    2. `verify.py`, which gives `verify_ok`;
-   3. `checkov`, which gives the number of failed checks;
+   3. `checkov`, which gives the number of failed checks (`checkov_findings`) and of checks
+      the agent suppressed in the code with `#checkov:skip=...` (`checkov_skipped`);
    4. `terraform destroy`, which gives `destroy_ok` (it succeeds and leaves the state empty).
 5. Appends a row to `results/results.csv`.
 
 The CSV columns are: `task, level, config, mcp, rep, verify_ok, apply_ok, idempotent,
-checkov_findings, destroy_ok, turns, duration_s (Claude's own `duration_ms`, which excludes
+checkov_findings, checkov_skipped, destroy_ok, turns, duration_s (Claude's own `duration_ms`, which excludes
 host suspend), wall_s, input_tokens, output_tokens,
 cache_creation_tokens, cache_read_tokens, cost_usd, stop_reason, model, session_id,
 started_at, log_path`.
@@ -125,8 +126,8 @@ Useful flags: `--max-turns`, `--model`, `--effort`, `--timeout` (seconds per cla
 `--tasks 01,11` (ids or names).
 
 `report.py` builds a table by configuration and level with these columns: success rate
-(verify), apply rate, idempotency rate, destroy rate, median checkov findings, median turns,
-median duration and median cost. It also draws a 2×2 bar chart of the main metrics.
+(verify), apply rate, idempotency rate, destroy rate, checkov findings (median and mean failed,
+mean suppressed, mean failed + suppressed), median turns, median duration and median cost. It also draws a 2×2 bar chart of the main metrics.
 
 ## Safety
 
@@ -156,25 +157,52 @@ from transcripts in `results/results_enriched.csv`. The full table is in `result
 
 ![Single vs multi summary](results/summary.png)
 
-| Level | Config | Verified success | Idempotent | Median checkov findings | Median turns (incl. subagents) | Median duration | Median est. cost |
-|-------|--------|---:|---:|---:|---:|---:|---:|
-| easy | single | 100% | 100% | 2.5 | 5 | 58 s | $0.14 |
-| easy | multi | 100% | 100% | 0 | 28 | 276 s | $0.77 |
-| medium | single | 100% | 100% | 9 | 9 | 108 s | $0.24 |
-| medium | multi | 100% | 90% | 9.5 | 35 | 369 s | $1.09 |
-| hard | single | 100% | 100% | 14 | 10 | 132 s | $0.29 |
-| hard | multi | 100% | 100% | 4 | 34 | 405 s | $1.18 |
-| **all** | **single** | **100%** | **100%** | **7** | **8** | **114 s** | **$0.22** |
-| **all** | **multi** | **100%** | **97%** | **2** | **32** | **367 s** | **$1.07** |
+Checkov columns are means per run. *Failed* is what checkov reports as failing. *Suppressed*
+counts checks the agent silenced in the code with `#checkov:skip=...`.
+
+| Level | Config | Verified success | Idempotent | Checkov failed | Checkov suppressed | Failed + suppressed | Median turns (incl. subagents) | Median duration | Median est. cost |
+|-------|--------|---:|---:|---:|---:|---:|---:|---:|---:|
+| easy | single | 100% | 100% | 2.9 | 0 | 2.9 | 5 | 58 s | $0.14 |
+| easy | multi | 100% | 100% | 1.0 | 0.8 | 1.8 | 28 | 276 s | $0.77 |
+| medium | single | 100% | 100% | 9.6 | 0 | 9.6 | 9 | 108 s | $0.24 |
+| medium | multi | 100% | 90% | 6.9 | 1.9 | 8.8 | 35 | 369 s | $1.09 |
+| hard | single | 100% | 100% | 11.8 | 0 | 11.8 | 10 | 132 s | $0.29 |
+| hard | multi | 100% | 100% | 5.3 | 3.1 | 8.4 | 34 | 405 s | $1.18 |
+| **all** | **single** | **100%** | **100%** | **8.1** | **0** | **8.1** | **8** | **114 s** | **$0.22** |
+| **all** | **multi** | **100%** | **97%** | **4.4** | **1.9** | **6.3** | **32** | **367 s** | **$1.07** |
 
 What the numbers show:
 
 - **No difference in function.** Both configurations passed `verify.py` in all 30 of their
   runs. With this model, the dataset does not separate the two configs on success.
-- **The team ships fewer checkov findings.** Multi had a lower median in 13 of 15 tasks. The
-  gap is largest on hard tasks (4 vs 14) and on task 13 (0 vs 10). Task 10 is the exception,
-  where multi had 10 findings against single's 7. The likely cause is the reviewer subagent,
-  which runs checkov and sends fixes back to the writer.
+- **The team ships fewer checkov findings, but part of the gap is suppression.**
+  - **Failed checks alone:** multi has 4.4 per run against single's 8.1.
+  - **Suppressions:** in 10 of its 30 runs, multi silenced 58 checks with `#checkov:skip`.
+    Single never did.
+  - **Failed + suppressed:** the gap shrinks to 6.3 against 8.1.
+  - **Examples of suppression:** task 13 goes from 0 vs 10 (failed only) to 9 vs 10, and task
+    09 goes from 5 vs 9 to 10 vs 9.
+  - **What the suppressions cover:** mostly Lambda hardening (X-Ray, code signing, VPC, DLQ,
+    reserved concurrency, env-var encryption), CloudWatch log KMS and retention, and
+    DynamoDB CMKs. Each one carries a written reason, for example "X-Ray tracing not
+    available in the local emulator" or "not required for this demo". Most of these reasons
+    are fair for a local demo, but the infrastructure did not change.
+- **Where the team really fixes things.** These are checks single fails and multi passes
+  without suppressing them:
+
+  | Check (failed resources, all 30 runs) | Multi | Single |
+  |-------|---:|---:|
+  | SQS encryption (CKV_AWS_27) | 0 | 25 |
+  | S3 versioning | 0 | 12 |
+  | S3 lifecycle | 1 | 14 |
+  | S3 public access block | 0 | 8 |
+  | DynamoDB point-in-time recovery | 0 | 8 |
+  | SSM SecureString | 0 | 6 |
+
+  On the Lambda checks it fixes nothing: it suppresses them or leaves them failing, as single
+  does. Both configs always fail S3 cross-region replication, KMS-by-default and access
+  logging, which are noise for these requests. The likely driver is the reviewer subagent,
+  which runs checkov and sends fixes, or suppressions, back to the writer.
 - **The team costs much more.** Multi takes about 5× the estimated cost, 3× the duration and
   4× the turns.
 - **What the comparison measures.** Single also had `checkov` allowed but was never told to use
