@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un agente solo contra un equipo de agentes escribiendo Terraform</title>
+<meta name="description" content="15 tareas de Terraform para AWS, 60 corridas contra un emulador local. El equipo de agentes deja menos fallas de checkov, pero parte de la diferencia son chequeos que apagó.">
+<!-- SITE_URL: these tags are rewritten by tools/landing/make_og.py from its SITE_URL constant. -->
+<link rel="canonical" href="https://CAMBIAR.onrender.com/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_AR">
+<meta property="og:title" content="El equipo de agentes ganó. Hasta que conté lo que apagó.">
+<meta property="og:description" content="15 tareas de Terraform para AWS, 60 corridas: un agente solo contra un coordinador con 4 subagentes, medidos contra un emulador local.">
+<meta property="og:url" content="https://CAMBIAR.onrender.com/">
+<meta property="og:image" content="https://CAMBIAR.onrender.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta property="og:image:alt" content="Problemas de checkov por corrida: agente solo 8,1; equipo 4,4 fallas más 1,9 chequeos apagados, 6,3 en total.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="El equipo de agentes ganó. Hasta que conté lo que apagó.">
+<meta name="twitter:description" content="15 tareas de Terraform para AWS, 60 corridas: un agente solo contra un coordinador con 4 subagentes, medidos contra un emulador local.">
+<meta name="twitter:image" content="https://CAMBIAR.onrender.com/og.png">
+<meta name="twitter:image:alt" content="Problemas de checkov por corrida: agente solo 8,1; equipo 4,4 fallas más 1,9 chequeos apagados, 6,3 en total.">
+<!-- /SITE_URL -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f4ef;
+    --card: #ffffff;
+    --line: #dcdad3;
+    --green: #2e7d4f;
+    --green-soft: #e3efe7;
+    --amber: #d9971e;
+    --amber-soft: #f8ecd3;
+    --grey: #9aa39c;
+    --ink: #1d221f;
+    --ink-2: #4a524d;
+    --radius: 22px;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 17px; line-height: 1.6;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 0 20px 64px; }
+  section { margin-top: 72px; }
+  h1, h2, h3 { line-height: 1.1; letter-spacing: -0.02em; margin: 0; }
+  h1 { font-size: clamp(2.3rem, 6.4vw, 4.4rem); font-weight: 900; }
+  h2 { font-size: clamp(1.8rem, 4.2vw, 2.7rem); font-weight: 800; margin-bottom: 18px; }
+  h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: 8px; }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  a { color: var(--green); text-underline-offset: 3px; }
+  code { font-family: var(--mono); font-size: 0.88em; background: #ecebe4; padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  .label {
+    display: inline-block; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px;
+  }
+  .label.green { color: var(--green); }
+  .label.amber { color: #a86f0c; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px;
+  }
+  .grid { display: grid; gap: 18px; }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.four { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .muted { color: var(--ink-2); }
+  .small { font-size: 0.88rem; }
+  .falta {
+    display: inline-block; border: 2px dashed var(--amber); background: var(--amber-soft);
+    color: #6b4708; font-weight: 700; font-size: 0.9rem; padding: 2px 10px; border-radius: 10px;
+  }
+
+  /* Hero */
+  .hero { padding-top: 56px; }
+  .hero .lede { font-size: 1.15rem; color: var(--ink-2); margin-top: 20px; max-width: 60ch; }
+  .stack { margin-top: 30px; }
+  .stack-row { margin-bottom: 22px; }
+  .stack-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .stack-name { font-weight: 700; font-size: 1.05rem; }
+  .stack-total { font-weight: 900; font-size: 1.9rem; letter-spacing: -0.02em; }
+  .bar { display: flex; height: 40px; width: 100%; border-radius: 12px; overflow: hidden; background: #efeee8; }
+  .seg { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 0.95rem; white-space: nowrap; min-width: 0; }
+  .seg.fail { background: var(--green); }
+  .seg.skip { background: var(--amber); color: #3b2604; }
+  .seg.grey { background: var(--grey); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.9rem; color: var(--ink-2); margin-top: 6px; }
+  .key { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
+  .key.fail { background: var(--green); } .key.skip { background: var(--amber); } .key.grey { background: var(--grey); }
+  .note { font-size: 0.92rem; color: var(--ink-2); margin-top: 14px; }
+
+  /* Simple bars */
+  .hbars { display: grid; gap: 10px; }
+  .hb { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; }
+  .hb-name { font-size: 0.9rem; color: var(--ink-2); }
+  .hb-track { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .hb-fill { height: 18px; border-radius: 6px; background: var(--green); flex: none; min-width: 6px; }
+  .hb-fill.grey { background: var(--grey); }
+  .hb-val { font-weight: 700; font-size: 0.95rem; white-space: nowrap; }
+  .metric-title { font-weight: 700; margin-bottom: 4px; }
+  .metric-sub { font-size: 0.85rem; color: var(--ink-2); margin-bottom: 14px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid #ecebe4; vertical-align: top; }
+  th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); font-weight: 700; background: #faf9f6; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; white-space: nowrap; }
+  th.num { text-align: right; }
+  table.results td:first-child, table.results td:nth-child(2) { white-space: nowrap; }
+  th { line-height: 1.3; }
+  tr.total td { font-weight: 700; background: #faf9f6; }
+  .pill { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; }
+  .pill.easy { background: #eef0ee; color: #56605a; }
+  .pill.medium { background: var(--green-soft); color: var(--green); }
+  .pill.hard { background: #1f3b2b; color: #fff; }
+  .pill.amber { background: var(--amber-soft); color: #7a5208; }
+  .pill.pending { background: #eef0ee; color: #56605a; }
+  .scroll-hint { display: none; font-size: 0.8rem; color: var(--grey); margin-top: 6px; }
+
+  /* Flow */
+  .flow { display: flex; align-items: stretch; gap: 0; flex-wrap: nowrap; }
+  .step { flex: 1 1 0; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; min-width: 0; }
+  .step .n { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; color: var(--grey); text-transform: uppercase; }
+  .step .t { font-weight: 700; margin: 2px 0 4px; line-height: 1.25; }
+  .step .d { font-size: 0.84rem; color: var(--ink-2); line-height: 1.4; }
+  .step.hl { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+  .arrow { flex: 0 0 28px; display: flex; align-items: center; justify-content: center; }
+  .arrow svg { width: 22px; height: 22px; }
+
+  /* Agents */
+  .agent-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+  .agent-list li { border-left: 3px solid var(--green); padding: 2px 0 2px 12px; }
+  .agent-list b { display: block; }
+  .agent-list span { color: var(--ink-2); font-size: 0.93rem; }
+
+  /* Code */
+  pre {
+    margin: 0; background: #1d221f; color: #e8e6df; border-radius: 16px; padding: 18px;
+    overflow-x: auto; font-family: var(--mono); font-size: 0.82rem; line-height: 1.55;
+  }
+  pre .c { color: #f0c46a; }
+  pre .k { color: #8fd1a7; }
+  .cmd { position: relative; }
+  .copy {
+    position: absolute; top: 10px; right: 10px; font: 600 0.75rem var(--font); letter-spacing: 0.06em;
+    text-transform: uppercase; background: #39413c; color: #e8e6df; border: 0; border-radius: 8px;
+    padding: 6px 10px; cursor: pointer;
+  }
+
+  .big { font-size: clamp(2.6rem, 7vw, 4rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1; }
+  .big.green { color: var(--green); }
+  .big.amber { color: var(--amber); }
+  .stat-cap { color: var(--ink-2); font-size: 0.93rem; margin-top: 8px; }
+
+  footer { border-top: 1px solid var(--line); margin-top: 80px; padding-top: 36px; }
+
+  @media (max-width: 760px) {
+    body { font-size: 16px; }
+    main { padding: 0 16px 48px; }
+    section { margin-top: 56px; }
+    .card { padding: 20px; }
+    .grid.two { grid-template-columns: 1fr; }
+    .grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid.four .card { padding: 16px; }
+    .grid.four .big { font-size: 2.2rem; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; }
+    table.results td:first-child, table.results th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; box-shadow: 1px 0 0 #ecebe4; }
+    table.results th:first-child { background: #faf9f6; }
+    table.results tr.total td:first-child { background: #faf9f6; }
+    .flow { flex-direction: column; }
+    .arrow { flex-basis: 26px; }
+    .arrow svg { transform: rotate(90deg); }
+    .scroll-hint { display: block; }
+    .stack-total { font-size: 1.6rem; }
+    .hb { grid-template-columns: 64px 1fr; }
+    th, td { padding: 9px 10px; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<!-- 1. Hero -->
+<section class="hero" id="inicio">
+  <span class="label green">Benchmark · Terraform para AWS · Claude Code</span>
+  <h1>El equipo de agentes ganó. Hasta que conté lo que apagó.</h1>
+  <p class="lede">15 tareas de infraestructura, 60 corridas. Un agente solo contra un coordinador con 4 subagentes, todo medido contra un emulador local de AWS.</p>
+
+  <div class="card stack" role="img" aria-label="Problemas de checkov por corrida. Agente solo: 8,1 fallas. Equipo: 4,4 fallas más 1,9 chequeos apagados, 6,3 en total.">
+    <span class="label">Problemas de checkov por corrida (promedio)</span>
+    <div class="stack-row">
+      <div class="stack-head"><span class="stack-name">Agente solo</span><span class="stack-total">8,1</span></div>
+      <div class="bar"><div class="seg fail" style="width:100%">8,1 fallas</div></div>
+    </div>
+    <div class="stack-row">
+      <div class="stack-head"><span class="stack-name">Equipo de 5 agentes</span><span class="stack-total">6,3</span></div>
+      <div class="bar">
+        <div class="seg fail" style="width:54.3%">4,4 fallas</div>
+        <div class="seg skip" style="width:23.5%">1,9</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="key fail"></i>Fallas que reporta checkov</span>
+      <span><i class="key skip"></i>Chequeos apagados con <code>#checkov:skip</code></span>
+    </div>
+    <p class="note">Mirando solo las fallas, el equipo deja casi la mitad: 4,4 contra 8,1. Sumando los chequeos que apagó, queda en 6,3. Sigue abajo, pero por menos.</p>
+  </div>
+</section>
+
+<!-- 2. Qué se compara -->
+<section id="que-se-compara">
+  <span class="label">Qué se compara</span>
+  <h2>Las dos configuraciones</h2>
+  <p>Las dos reciben el mismo pedido, escrito como lo escribiría una persona, y trabajan en una carpeta con un <code>provider.tf</code> que apunta al emulador. Usan el mismo modelo (<code>claude-opus-5-5</code>, esfuerzo <code>medium</code>), el mismo límite de 40 turnos y los mismos permisos: pueden correr <code>terraform</code>, <code>checkov</code> y <code>aws</code>, y no pueden usar la web ni Python.</p>
+  <div class="grid two" style="align-items:start">
+    <div class="card">
+      <span class="label">Configuración single</span>
+      <h3>Agente solo</h3>
+      <p class="muted">Claude Code sin la herramienta para lanzar subagentes. Lee el pedido, escribe el Terraform, lo aplica y lo corrige hasta que funciona. Tiene checkov disponible, pero nadie le pide que lo use.</p>
+    </div>
+    <div class="card">
+      <span class="label">Configuración multi</span>
+      <h3>Coordinador con 4 subagentes</h3>
+      <p class="muted">El coordinador no escribe Terraform: reparte el trabajo y le pasa a cada subagente el contexto que necesita.</p>
+      <ul class="agent-list">
+        <li><b>planner</b><span>Convierte el pedido en un plan de recursos de AWS y cómo se conectan.</span></li>
+        <li><b>writer</b><span>Escribe y corrige los archivos HCL siguiendo el plan, la revisión o los errores.</span></li>
+        <li><b>reviewer</b><span>Revisa seguridad y buenas prácticas, corre checkov y devuelve cambios. Puede marcar hallazgos como aceptados con una línea de motivo.</span></li>
+        <li><b>operator</b><span>Corre init, validate, plan y apply, y le devuelve los errores al writer.</span></li>
+      </ul>
+      <p class="small muted" style="margin-top:14px">Flujo: planner → writer → reviewer → writer → operator, y vuelta writer ↔ operator hasta que el apply sale y un segundo plan no muestra cambios.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <span class="label">Versión fija</span>
+    <p style="margin-bottom:0">Todas las corridas usan <b>Claude Code 2.1.330</b>. La versión queda guardada en cada fila de resultados y el script se niega a mezclar versiones en un mismo archivo. Claude Code se actualiza solo, y un cambio de versión en medio del experimento podría mover los resultados por razones que no tienen nada que ver con lo que se compara.</p>
+  </div>
+</section>
+
+<!-- 3. Cómo se mide -->
+<section id="como-se-mide">
+  <span class="label">Cómo se mide</span>
+  <h2>15 tareas, un emulador y un verificador oculto</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>Tarea</th><th>Dificultad</th><th>Qué recursos pide</th></tr></thead>
+      <tbody>
+        <tr><td>01</td><td>Bucket con versionado</td><td><span class="pill easy">Fácil</span></td><td>S3</td></tr>
+        <tr><td>02</td><td>Cola con dead-letter queue</td><td><span class="pill easy">Fácil</span></td><td>SQS (2 colas)</td></tr>
+        <tr><td>03</td><td>Tabla de sesiones con TTL</td><td><span class="pill easy">Fácil</span></td><td>DynamoDB</td></tr>
+        <tr><td>04</td><td>Tópico que entrega a una cola</td><td><span class="pill easy">Fácil</span></td><td>SNS, SQS</td></tr>
+        <tr><td>05</td><td>Tres parámetros bajo una ruta</td><td><span class="pill easy">Fácil</span></td><td>SSM Parameter Store</td></tr>
+        <tr><td>06</td><td>Subida a S3 que avisa a una cola</td><td><span class="pill medium">Media</span></td><td>S3, SQS</td></tr>
+        <tr><td>07</td><td>Lambda que guarda visitas</td><td><span class="pill medium">Media</span></td><td>Lambda, DynamoDB</td></tr>
+        <tr><td>08</td><td>Cola que dispara una Lambda</td><td><span class="pill medium">Media</span></td><td>SQS, Lambda, S3</td></tr>
+        <tr><td>09</td><td>Lambda que lee un secreto</td><td><span class="pill medium">Media</span></td><td>Secrets Manager, Lambda</td></tr>
+        <tr><td>10</td><td>Endpoint HTTP con Lambda</td><td><span class="pill medium">Media</span></td><td>API Gateway (HTTP API), Lambda</td></tr>
+        <tr><td>11</td><td>Facturas: S3 → cola → Lambda → tabla</td><td><span class="pill hard">Difícil</span></td><td>S3, SQS con DLQ, Lambda, DynamoDB</td></tr>
+        <tr><td>12</td><td>Fan-out con filtro por región</td><td><span class="pill hard">Difícil</span></td><td>SNS, SQS (2 colas)</td></tr>
+        <tr><td>13</td><td>Stream de altas → Lambda → cola</td><td><span class="pill hard">Difícil</span></td><td>DynamoDB Streams, Lambda, SQS</td></tr>
+        <tr><td>14</td><td>Módulo reutilizable para dev y prod</td><td><span class="pill hard">Difícil</span></td><td>Módulo de Terraform con S3 y SQS, usado dos veces</td></tr>
+        <tr><td>15</td><td>Lambda con permisos mínimos</td><td><span class="pill hard">Difícil</span></td><td>Lambda, S3, IAM</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Deslizá la tabla hacia los costados para ver todo.</p>
+
+  <div class="grid two" style="margin-top:18px">
+    <div class="card">
+      <span class="label">El emulador</span>
+      <h3>Floci</h3>
+      <p class="muted">Floci levanta una nube falsa en la máquina local, en <code>localhost:4566</code>. Terraform le habla como si fuera AWS. La versión usada es la 2.5.0.</p>
+      <p class="muted"><span class="falta">[FALTA: confirmar que emula también Azure y GCP y que es de código abierto, con su licencia]</span></p>
+      <p class="muted" style="margin-bottom:0">Lo usé porque 60 corridas contra AWS real cuestan plata y pueden dejar recursos colgados. Con el emulador, antes de cada corrida se reinicia el contenedor, se comprueba que esté vacío y la corrida arranca limpia. Ninguna corrida toca una cuenta real: las credenciales son siempre <code>test</code>/<code>test</code>.</p>
+    </div>
+    <div class="card">
+      <span class="label">El puntaje</span>
+      <h3>Qué se mira en cada corrida</h3>
+      <ul class="agent-list">
+        <li><b>verify.py</b><span>Un script por tarea que el agente nunca ve. Prueba el comportamiento: sube un archivo y espera el registro, publica un mensaje y mira a qué cola llega.</span></li>
+        <li><b>Idempotencia</b><span>Un segundo <code>terraform plan</code> no tiene que mostrar cambios.</span></li>
+        <li><b>Destroy</b><span><code>terraform destroy</code> tiene que salir bien y dejar el estado vacío.</span></li>
+        <li><b>checkov</b><span>Cuenta los chequeos de seguridad que fallan y, aparte, los que el agente apagó en el código.</span></li>
+        <li><b>Costo</b><span>Estimado por Claude Code a partir de los tokens, a precio de API. Con suscripción no se paga ese monto.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <span class="label">Una corrida</span>
+    <div class="flow" role="img" aria-label="Flujo: tarea, agente, terraform apply en Floci, verify.py y checkov, resultado.">
+      <div class="step"><div class="n">1</div><div class="t">Tarea</div><div class="d"><code>prompt.md</code> en una carpeta nueva</div></div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#9aa39c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <div class="step"><div class="n">2</div><div class="t">Agente</div><div class="d">Solo o equipo, con <code>claude -p</code></div></div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#9aa39c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <div class="step"><div class="n">3</div><div class="t">terraform apply en Floci</div><div class="d">Lo hace el agente; queda desplegado</div></div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#9aa39c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <div class="step hl"><div class="n">4</div><div class="t">verify.py + checkov</div><div class="d">Fuera del agente, con plan antes y destroy después</div></div>
+      <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="#9aa39c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <div class="step"><div class="n">5</div><div class="t">Resultado</div><div class="d">Una fila en <code>results.csv</code></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Resultados -->
+<section id="resultados">
+  <span class="label">Resultados</span>
+  <h2>Funcionan igual. Cuestan muy distinto.</h2>
+  <p>60 corridas: 15 tareas, 2 configuraciones y 2 repeticiones de cada una. Las dos configuraciones pasaron el verificador en las 30 corridas.</p>
+
+  <div class="table-wrap">
+    <table class="results">
+      <thead>
+        <tr><th></th><th class="num">Pasan verify</th><th class="num">Idempotentes</th><th class="num">Fallas checkov</th><th class="num">Chequeos apagados</th><th class="num">Fallas + apagados</th><th class="num">Costo mediano</th><th class="num">Duración mediana</th><th class="num">Turnos (mediana)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>Agente solo</b></td><td class="num">100%</td><td class="num">100%</td><td class="num">8,1</td><td class="num">0</td><td class="num">8,1</td><td class="num">US$ 0,22</td><td class="num">114 s</td><td class="num">7,5</td></tr>
+        <tr><td><b>Equipo</b></td><td class="num">100%</td><td class="num">97%</td><td class="num">4,4</td><td class="num">1,9</td><td class="num">6,3</td><td class="num">US$ 1,07</td><td class="num">367 s</td><td class="num">32,5</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Deslizá la tabla hacia los costados para ver todo.</p>
+  <p class="small muted" style="margin-top:10px">Checkov: promedio por corrida. Turnos del equipo: incluyen los de los subagentes. Costo: estimado a precio de API.</p>
+
+  <div class="grid two" style="margin-top:18px">
+    <div class="card">
+      <div class="metric-title">Costo mediano</div>
+      <div class="metric-sub">US$ por corrida</div>
+      <div class="hbars">
+        <div class="hb"><span class="hb-name">Solo</span><span class="hb-track"><span class="hb-fill" style="width:15.4%"></span><span class="hb-val">0,22</span></span></div>
+        <div class="hb"><span class="hb-name">Equipo</span><span class="hb-track"><span class="hb-fill grey" style="width:75%"></span><span class="hb-val">1,07</span></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="metric-title">Duración mediana</div>
+      <div class="metric-sub">segundos</div>
+      <div class="hbars">
+        <div class="hb"><span class="hb-name">Solo</span><span class="hb-track"><span class="hb-fill" style="width:23.3%"></span><span class="hb-val">114</span></span></div>
+        <div class="hb"><span class="hb-name">Equipo</span><span class="hb-track"><span class="hb-fill grey" style="width:75%"></span><span class="hb-val">367</span></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="metric-title">Turnos (mediana)</div>
+      <div class="metric-sub">incluye subagentes</div>
+      <div class="hbars">
+        <div class="hb"><span class="hb-name">Solo</span><span class="hb-track"><span class="hb-fill" style="width:17.3%"></span><span class="hb-val">7,5</span></span></div>
+        <div class="hb"><span class="hb-name">Equipo</span><span class="hb-track"><span class="hb-fill grey" style="width:75%"></span><span class="hb-val">32,5</span></span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="metric-title">Fallas de checkov</div>
+      <div class="metric-sub">promedio por corrida</div>
+      <div class="hbars">
+        <div class="hb"><span class="hb-name">Solo</span><span class="hb-track"><span class="hb-fill" style="width:75%"></span><span class="hb-val">8,1</span></span></div>
+        <div class="hb"><span class="hb-name">Equipo</span><span class="hb-track"><span class="hb-fill grey" style="width:40.7%"></span><span class="hb-val">4,4</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:36px">Por dificultad</h3>
+  <div class="table-wrap">
+    <table class="results">
+      <thead>
+        <tr><th>Dificultad</th><th></th><th class="num">Pasan verify</th><th class="num">Idempotentes</th><th class="num">Fallas checkov</th><th class="num">Apagados</th><th class="num">Fallas + apagados</th><th class="num">Costo mediano</th><th class="num">Duración mediana</th><th class="num">Turnos</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="pill easy">Fácil</span></td><td>Solo</td><td class="num">100%</td><td class="num">100%</td><td class="num">2,9</td><td class="num">0</td><td class="num">2,9</td><td class="num">US$ 0,14</td><td class="num">58 s</td><td class="num">5</td></tr>
+        <tr><td></td><td>Equipo</td><td class="num">100%</td><td class="num">100%</td><td class="num">1,0</td><td class="num">0,8</td><td class="num">1,8</td><td class="num">US$ 0,77</td><td class="num">276 s</td><td class="num">28,5</td></tr>
+        <tr><td><span class="pill medium">Media</span></td><td>Solo</td><td class="num">100%</td><td class="num">100%</td><td class="num">9,6</td><td class="num">0</td><td class="num">9,6</td><td class="num">US$ 0,24</td><td class="num">108 s</td><td class="num">9</td></tr>
+        <tr><td></td><td>Equipo</td><td class="num">100%</td><td class="num">90%</td><td class="num">6,9</td><td class="num">1,9</td><td class="num">8,8</td><td class="num">US$ 1,09</td><td class="num">369 s</td><td class="num">35</td></tr>
+        <tr><td><span class="pill hard">Difícil</span></td><td>Solo</td><td class="num">100%</td><td class="num">100%</td><td class="num">11,8</td><td class="num">0</td><td class="num">11,8</td><td class="num">US$ 0,29</td><td class="num">132 s</td><td class="num">9,5</td></tr>
+        <tr><td></td><td>Equipo</td><td class="num">100%</td><td class="num">100%</td><td class="num">5,3</td><td class="num">3,1</td><td class="num">8,4</td><td class="num">US$ 1,18</td><td class="num">405 s</td><td class="num">34,5</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="scroll-hint">Deslizá la tabla hacia los costados para ver todo.</p>
+  <p class="small muted" style="margin-top:10px">Cada fila son 10 corridas: 5 tareas por 2 repeticiones. Cuanto más difícil la tarea, más chequeos apaga el equipo.</p>
+</section>
+
+<!-- 5. Chequeos apagados -->
+<section id="chequeos-apagados">
+  <span class="label amber">Los chequeos apagados</span>
+  <h2>58 chequeos apagados en 10 de 30 corridas</h2>
+  <p>Checkov permite desactivar un chequeo con un comentario en el código, <code>#checkov:skip=ID:motivo</code>. El equipo lo hizo 58 veces, en 10 de sus 30 corridas. El agente solo, ninguna. Cada skip trae un motivo escrito. Muchos son razonables para una demo local, pero la infraestructura queda igual: el chequeo deja de contar.</p>
+
+  <div class="grid two">
+    <div class="card">
+      <div class="big amber">58</div>
+      <div class="stat-cap">chequeos apagados por el equipo, en 30 corridas</div>
+    </div>
+    <div class="card">
+      <div class="big amber">10 de 30</div>
+      <div class="stat-cap">corridas del equipo con al menos un skip. Del agente solo: 0 de 30.</div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:36px">Lo que el equipo corrige de verdad</h3>
+  <p class="muted">Chequeos que el agente solo falla y el equipo pasa sin apagarlos. Cantidad de recursos que fallan, sumando las 30 corridas de cada configuración.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Chequeo</th><th class="num">Falla el agente solo</th><th class="num">Falla el equipo</th><th class="num">Apaga el equipo</th></tr></thead>
+      <tbody>
+        <tr><td>Cifrado de colas SQS</td><td class="num">25</td><td class="num">0</td><td class="num">0</td></tr>
+        <tr><td>Versionado en S3</td><td class="num">12</td><td class="num">0</td><td class="num">0</td></tr>
+        <tr><td>Lifecycle en S3</td><td class="num">14</td><td class="num">1</td><td class="num">0</td></tr>
+        <tr><td>Bloqueo de acceso público en S3</td><td class="num">8</td><td class="num">0</td><td class="num">0</td></tr>
+        <tr><td>Point-in-time recovery en DynamoDB</td><td class="num">8</td><td class="num">0</td><td class="num">0</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="margin-top:36px">Lo que apaga o deja fallar</h3>
+  <p class="muted">En estos chequeos el equipo no arregla nada: los apaga o los deja fallar, igual que el agente solo.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Chequeo</th><th class="num">Falla el agente solo</th><th class="num">Falla el equipo</th><th class="num">Apaga el equipo</th></tr></thead>
+      <tbody>
+        <tr><td>Parámetros SSM como SecureString</td><td class="num">6</td><td class="num">0</td><td class="num">6</td></tr>
+        <tr><td>Lambda: X-Ray, concurrencia reservada, DLQ, VPC y firma de código (cada uno)</td><td class="num">14</td><td class="num">9</td><td class="num">5</td></tr>
+        <tr><td>Lambda: cifrado de variables de entorno</td><td class="num">12</td><td class="num">7</td><td class="num">5</td></tr>
+        <tr><td>CloudWatch Logs: cifrado con KMS y retención de un año (cada uno)</td><td class="num">7</td><td class="num">11</td><td class="num">5</td></tr>
+        <tr><td>DynamoDB con clave KMS propia</td><td class="num">8</td><td class="num">4</td><td class="num">4</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top:10px">Los dos fallan la replicación entre regiones de S3, el cifrado KMS por defecto y el registro de accesos (14 recursos el agente solo; 13 que fallan y 1 apagado el equipo, en cada chequeo). Para estos pedidos son ruido.</p>
+
+  <h3 style="margin-top:36px">Cómo se ve un skip</h3>
+  <p class="muted">Tarea 09, equipo, repetición 1. Seis chequeos apagados sobre la misma función Lambda:</p>
+<pre><span class="k">resource</span> "aws_lambda_function" "payments_config" {
+<span class="c">  # checkov:skip=CKV_AWS_50: X-Ray tracing not available in the local emulator
+  # checkov:skip=CKV_AWS_115: Reserved concurrency not needed for this demo
+  # checkov:skip=CKV_AWS_116: Invoked synchronously only; a DLQ does not apply
+  # checkov:skip=CKV_AWS_117: Function only calls Secrets Manager; no VPC resources needed
+  # checkov:skip=CKV_AWS_173: Only env var is the secret ARN, which is not sensitive
+  # checkov:skip=CKV_AWS_272: Code signing not required for this demo</span>
+  function_name    = local.function_name
+  role             = aws_iam_role.lambda.arn
+  runtime          = "python3.12"
+  ...
+}</pre>
+  <p class="small muted" style="margin-top:10px">El reviewer tiene permitido marcar un hallazgo como aceptado si no aplica al pedido o al emulador. Esos hallazgos aceptados terminan como skips en el código.</p>
+</section>
+
+<!-- 6. MCP -->
+<section id="mcp">
+  <span class="label">Etapa 2 · piloto</span>
+  <h2>El MCP que nunca se llamó</h2>
+  <p>La segunda pregunta era si ayuda darle al agente el servidor MCP de Terraform de HashiCorp, que consulta la documentación del registro público de providers y módulos. Antes de gastar otras 60 corridas, hice un piloto: agente solo, tareas 06 a 15, una corrida cada una, con el MCP prendido.</p>
+  <div class="grid four">
+    <div class="card"><div class="big green">10</div><div class="stat-cap">corridas del piloto</div></div>
+    <div class="card"><div class="big amber">0</div><div class="stat-cap">llamadas al MCP</div></div>
+    <div class="card"><div class="big green">100%</div><div class="stat-cap">pasan verify</div></div>
+    <div class="card"><div class="big green">8 · 14</div><div class="stat-cap">mediana de fallas de checkov, media y difícil (etapa 1: 9 y 14)</div></div>
+  </div>
+  <p style="margin-top:18px">Claude Code carga las herramientas MCP en diferido: el agente ve solo sus nombres y tiene que pedirlas con una búsqueda antes de usarlas. En ninguna de las 10 corridas las buscó. Escribió el Terraform como en la etapa 1 y el resultado dio igual, con diferencias dentro del ruido. El costo mediano fue US$ 0,28 en tareas medias y US$ 0,31 en difíciles, contra US$ 0,24 y US$ 0,29 en la etapa 1.</p>
+  <p class="muted">Con la carga por defecto, sumar el MCP no cambia nada medible porque no se usa.</p>
+</section>
+
+<!-- 7. Límites -->
+<section id="limites">
+  <span class="label">Límites</span>
+  <h2>Qué no dice este experimento</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>La revisión está de un solo lado</h3>
+      <p class="muted" style="margin-bottom:0">El equipo tiene un reviewer que corre checkov. El agente solo tiene checkov permitido, pero nadie le pide que lo use. La comparación mide un equipo con revisión contra un agente sin revisión. El efecto de los subagentes por sí solos queda sin medir.</p>
+    </div>
+    <div class="card">
+      <h3>Muestra chica</h3>
+      <p class="muted" style="margin-bottom:0">2 repeticiones por tarea y configuración. Las corridas de un modelo no son deterministas, así que los intervalos de confianza son anchos. Alcanza para tendencias grandes, como el costo. Las diferencias finas quedan dentro del ruido.</p>
+    </div>
+    <div class="card">
+      <h3>Un emulador no es AWS</h3>
+      <p class="muted" style="margin-bottom:0">Floci no aplica las políticas de IAM, los límites de servicio ni las cuotas. Algo que pasa acá puede fallar en AWS real por un permiso que falta. La tarea 15 revisa las políticas de IAM de forma estática por eso.</p>
+    </div>
+    <div class="card">
+      <h3>Una fila que cuenta como falla sin serlo</h3>
+      <p class="muted">En la tarea 09 (equipo, repetición 2), el agente pidió la API key como variable obligatoria, para que nunca quede escrita en un archivo, y la pasó al aplicar. El verificador pasó. El puntaje corre plan y destroy sin variables, así que esa fila figura como no idempotente y sin destroy. Se dejó así porque las reglas eran las mismas para los dos. De ahí sale el 97%.</p>
+      <p class="muted" style="margin-bottom:0"><span class="falta">[FALTA: lo que pasó en la tarea 10 no está documentado en el repo]</span></p>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:14px">El costo es una estimación de Claude Code a precio de API: con suscripción no se paga ese monto. Algunos chequeos de checkov, como la replicación entre regiones o las claves KMS propias, son discutibles para estos pedidos. Conviene leer los números de checkov en relativo.</p>
+</section>
+
+<!-- 8. Próximo paso -->
+<section id="proximo-paso">
+  <span class="label">Próximo paso</span>
+  <h2>Lo que falta medir</h2>
+  <div class="grid two">
+    <div class="card">
+      <span class="pill pending">Pendiente</span>
+      <h3 style="margin-top:12px">La misma revisión para los dos</h3>
+      <p class="muted" style="margin-bottom:0">Una variante del agente solo a la que se le pide revisar con checkov antes de aplicar. Así se separa el efecto de tener subagentes del efecto de tener un paso de revisión.</p>
+    </div>
+    <div class="card">
+      <span class="pill pending">Pendiente</span>
+      <h3 style="margin-top:12px">El MCP cargado desde el inicio</h3>
+      <p class="muted" style="margin-bottom:0">Repetir la etapa 2 sin carga diferida, para medir qué aporta el MCP cuando el agente lo usa. Para que la comparación sea justa, la etapa 1 también tiene que volver a correrse con esa configuración.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span class="label">Código y datos</span>
+  <h2>Reproducirlo</h2>
+  <p>Todo está en <a href="https://github.com/nacholemmo/agents-iac-bench">github.com/nacholemmo/agents-iac-bench</a>: las tareas, los verificadores, los scripts y los resultados crudos.</p>
+  <p class="muted small">Requisitos: Docker, la CLI de Floci, Terraform 1.6 o más nuevo, <code>uv</code>, checkov y Claude Code con suscripción. Para comparar con estos números, usá Claude Code 2.1.330.</p>
+  <div class="cmd">
+<pre id="cmds">uv sync
+floci aws start --detach &amp;&amp; floci aws wait
+uv run run.py --reps 2 &amp;&amp; uv run report.py</pre>
+    <button class="copy" type="button" data-target="cmds">Copiar</button>
+  </div>
+  <p class="small muted" style="margin-top:12px">La matriz completa son 60 corridas. Para probar primero con 2: <code>uv run run.py --tasks 01 --configs single,multi --reps 1</code>.</p>
+</footer>
+
+</main>
+<script>
+  document.querySelectorAll(".copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = document.getElementById(btn.dataset.target).innerText;
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = "Copiado";
+        setTimeout(function () { btn.textContent = "Copiar"; }, 1600);
+      });
+    });
+  });
+</script>
+</body>
+</html>

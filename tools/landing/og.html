@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 627px; }
+  body {
+    background: #f5f4ef; color: #1d221f; padding: 56px 64px;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-feature-settings: "tnum" 1;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .label { font-size: 17px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #2e7d4f; }
+  h1 { font-size: 62px; line-height: 1.04; font-weight: 900; letter-spacing: -0.025em; margin-top: 14px; max-width: 1040px; }
+  .card { background: #fff; border: 1px solid #dcdad3; border-radius: 22px; padding: 26px 30px; }
+  .cap { font-size: 15px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #4a524d; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: 250px 1fr 74px; align-items: center; gap: 18px; margin-top: 12px; }
+  .name { font-size: 22px; font-weight: 700; }
+  .total { font-size: 34px; font-weight: 900; text-align: right; }
+  .bar { display: flex; height: 40px; border-radius: 11px; overflow: hidden; background: #efeee8; }
+  .seg { display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 700; color: #fff; white-space: nowrap; }
+  .fail { background: #2e7d4f; }
+  .skip { background: #d9971e; color: #3b2604; }
+  .foot { display: flex; justify-content: space-between; font-size: 17px; color: #4a524d; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="label">Benchmark · Terraform para AWS · Claude Code</div>
+    <h1>El equipo de agentes ganó. Hasta que conté lo que apagó.</h1>
+  </div>
+  <div class="card">
+    <div class="cap">Problemas de checkov por corrida · 60 corridas</div>
+    <div class="row">
+      <span class="name">Agente solo</span>
+      <div class="bar"><div class="seg fail" style="width:100%">8,1 fallas</div></div>
+      <span class="total">8,1</span>
+    </div>
+    <div class="row">
+      <span class="name">Equipo de 5 agentes</span>
+      <div class="bar"><div class="seg fail" style="width:54.3%">4,4 fallas</div><div class="seg skip" style="width:23.5%">+1,9 apagados</div></div>
+      <span class="total">6,3</span>
+    </div>
+    <div class="foot"><span>15 tareas · un agente solo contra un coordinador con 4 subagentes</span><span>Emulador local de AWS</span></div>
+  </div>
+</body>
+</html>
