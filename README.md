@@ -235,13 +235,14 @@ What the numbers show:
   kept as is, because the rules were the same for both configs. Still, it shows a
   deliberate design choice, not a broken deployment.
 
-## Results (stage 2 pilot, preliminary)
+## Results (stage 2 pilot)
 
 Before spending a full 60-run matrix, a pilot ran `single` with `--mcp on` on the medium and
-hard tasks, one rep each. It stopped after 6 of 10 runs (tasks 06–11) when the subscription's
-weekly limit was hit. To finish it, rerun
-`uv run run.py --mcp on --configs single --tasks 06,07,08,09,10,11,12,13,14,15 --reps 1`.
-The full table is in `results/summary_mcp-on.md`.
+hard tasks, one rep each (10 runs). Tasks 06–11 ran on 2026-11-22. The subscription's weekly
+limit stopped the pilot there. Tasks 12–15 ran on 2026-11-30, on the same Claude Code 2.1.330.
+By then the global install had auto-updated, so a separate copy of 2.1.330 was put first on
+`PATH` (see "Pinning the Claude Code version" below). The full table is in
+`results/summary_mcp-on.md`.
 
 | Task | MCP calls | Verified | Checkov failed (MCP on) | Checkov failed (stage 1, rep 1) | Est. cost (MCP on) | Est. cost (stage 1, rep 1) |
 |------|---:|:---:|---:|---:|---:|---:|
@@ -251,19 +252,35 @@ The full table is in `results/summary_mcp-on.md`.
 | 09 | 0 | ✓ | 8 | 8 | $0.29 | $0.21 |
 | 10 | 0 | ✓ | 7 | 7 | $0.19 | $0.24 |
 | 11 | 0 | ✓ | 18 | 16 | $0.42 | $0.33 |
+| 12 | 0 | ✓ | 3 | 3 | $0.18 | $0.16 |
+| 13 | 0 | ✓ | 9 | 11 | $0.31 | $0.42 |
+| 14 | 0 | ✓ | 16 | 16 | $0.25 | $0.22 |
+| 15 | 0 | ✓ | 14 | 14 | $0.33 | $0.39 |
 
-- **The agent never called the MCP server.** It made no calls in any of the 6 pilot runs, nor
-  in the 2 earlier smoke runs on task 10 (one single, one multi). The tools load deferred, so
-  the agent sees only their names. The one ToolSearch call in the pilot loaded `Monitor`, not
-  the MCP tools. With Claude Code's default tool loading, this model writes AWS Terraform
-  without consulting the registry.
-- Checkov findings match stage 1 within noise. Cost is a little higher in 5 of 6 tasks, but 6
-  runs cannot separate that from run-to-run variation.
-- **Preliminary conclusion:** with default tool loading, adding the Terraform MCP server
-  changes nothing measurable, because it is not used. A full stage 2 would mostly re-measure
-  stage 1. To measure what the MCP adds *when used*, load the tools eagerly
-  (`ENABLE_TOOL_SEARCH=false`). Then rerun stage 1 the same way too, so that the MCP server
-  stays the only difference between the stages.
+- **The agent never called the MCP server.** It made no calls in any of the 10 pilot runs,
+  nor in the 2 earlier smoke runs on task 10 (one single, one multi). The tools load deferred,
+  so the agent sees only their names. The only ToolSearch call in the pilot (task 06–11 batch)
+  loaded `Monitor`, not the MCP tools. Tasks 12–15 made no ToolSearch calls. With Claude Code's
+  default tool loading, this model writes AWS Terraform without consulting the registry.
+- Every run passed `verify.py`, applied, was idempotent and destroyed cleanly. Checkov findings
+  match stage 1 (median 8 vs 9 on medium, 14 vs 14 on hard). Median cost is $0.28 vs $0.24 on
+  medium and $0.31 vs $0.29 on hard, which is within run-to-run variation.
+- **Conclusion:** with default tool loading, adding the Terraform MCP server changes nothing
+  measurable, because it is not used. A full stage 2 would mostly re-measure stage 1. To
+  measure what the MCP adds *when used*, load the tools eagerly (`ENABLE_TOOL_SEARCH=false`).
+  Then rerun stage 1 the same way too, so that the MCP server stays the only difference
+  between the stages.
+
+### Pinning the Claude Code version
+
+`run.py` refuses to add rows from a Claude Code version that differs from the one already in
+`results.csv`. If the global install has auto-updated, install the pinned version in a
+separate folder and put it first on `PATH` for the run only:
+
+```
+npm install --prefix /path/to/cc-2.1.330 --no-save @anthropic-ai/claude-code@2.1.330
+PATH="/path/to/cc-2.1.330/node_modules/.bin:$PATH" DISABLE_AUTOUPDATER=1 uv run run.py ...
+```
 
 ## Limitations
 
