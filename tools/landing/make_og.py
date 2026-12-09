@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 # The only place to change the landing's public URL. Keep the trailing slash.
-SITE_URL = "https://CAMBIAR.onrender.com/"
+SITE_URL = "https://agents-iac-bench.onrender.com/"
 
 HERE = Path(__file__).resolve().parent
 SITE = HERE.parents[1] / "site"
