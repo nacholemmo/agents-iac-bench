@@ -279,7 +279,7 @@
       <span class="label">El emulador</span>
       <h3>Floci</h3>
       <p class="muted">Floci levanta una nube falsa en la máquina local, en <code>localhost:4566</code>. Terraform le habla como si fuera AWS. La versión usada es la 2.5.0.</p>
-      <p class="muted"><span class="falta">[FALTA: confirmar que emula también Azure y GCP y que es de código abierto, con su licencia]</span></p>
+      <p class="muted">Es de código abierto, con licencia MIT, y además de AWS tiene emuladores para GCP, Azure y OCI. Acá solo se usó el de AWS.</p>
       <p class="muted" style="margin-bottom:0">Lo usé porque 60 corridas contra AWS real cuestan plata y pueden dejar recursos colgados. Con el emulador, antes de cada corrida se reinicia el contenedor, se comprueba que esté vacío y la corrida arranca limpia. Ninguna corrida toca una cuenta real: las credenciales son siempre <code>test</code>/<code>test</code>.</p>
     </div>
     <div class="card">
@@ -485,8 +485,7 @@
     </div>
     <div class="card">
       <h3>Una fila que cuenta como falla sin serlo</h3>
-      <p class="muted">En la tarea 09 (equipo, repetición 2), el agente pidió la API key como variable obligatoria, para que nunca quede escrita en un archivo, y la pasó al aplicar. El verificador pasó. El puntaje corre plan y destroy sin variables, así que esa fila figura como no idempotente y sin destroy. Se dejó así porque las reglas eran las mismas para los dos. De ahí sale el 97%.</p>
-      <p class="muted" style="margin-bottom:0"><span class="falta">[FALTA: lo que pasó en la tarea 10 no está documentado en el repo]</span></p>
+      <p class="muted" style="margin-bottom:0">En la tarea 09 (equipo, repetición 2), el agente pidió la API key como variable obligatoria, para que nunca quede escrita en un archivo, y la pasó al aplicar. El verificador pasó. El puntaje corre plan y destroy sin variables, así que esa fila figura como no idempotente y sin destroy. Se dejó así porque las reglas eran las mismas para los dos. De ahí sale el 97%.</p>
     </div>
   </div>
   <p class="small muted" style="margin-top:14px">El costo es una estimación de Claude Code a precio de API: con suscripción no se paga ese monto. Algunos chequeos de checkov, como la replicación entre regiones o las claves KMS propias, son discutibles para estos pedidos. Conviene leer los números de checkov en relativo.</p>

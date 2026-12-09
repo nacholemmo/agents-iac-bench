@@ -1,5 +1,7 @@
 # agents-iac-bench
 
+**English** · [Español](README.es.md)
+
 Does a team of Claude Code subagents write better Terraform than a single agent?
 
 This repo runs the same natural-language infrastructure requests through two Claude Code
@@ -35,7 +37,7 @@ Everything else is identical between the two configurations:
 - the same environment, including the Floci agent skill (see below). MCP servers are off
   (`--strict-mcp-config`, and the claude.ai connectors are disabled).
 
-### Stage 2 (pilot, partial): Terraform MCP server on/off
+### Stage 2 (pilot): Terraform MCP server on/off
 
 `mcp/terraform-mcp.json` runs HashiCorp's Terraform MCP server with Docker
 (`hashicorp/terraform-mcp-server:1.4.1`, pull it first). Without an HCP Terraform token it
